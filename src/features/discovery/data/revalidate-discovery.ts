@@ -11,19 +11,25 @@ export function revalidateProfilePaths(profileIds: Array<string | null | undefin
 	}
 }
 
+export function revalidateDiscoveryBatch(args: {
+	items: Array<{ itemId: string; tags?: string[] }>
+	profileIds?: Array<string | null | undefined>
+}) {
+	const paths = new Set<string>()
+	for (const { itemId, tags } of args.items) {
+		paths.add(`/recipes/${itemId}`)
+		paths.add(`/posts/${itemId}`)
+		for (const tag of normalizeTags(tags).slice(0, 40)) paths.add(topicHref(tag))
+	}
+	for (const route of ["/", "/search", "/recipes"]) paths.add(route)
+	for (const route of paths) revalidatePath(route)
+	revalidateProfilePaths(args.profileIds ?? [])
+}
+
 export function revalidateDiscoveryPaths(args: {
 	itemId: string
 	profileIds?: Array<string | null | undefined>
 	tags?: string[]
 }) {
-	revalidatePath(`/recipes/${args.itemId}`)
-	revalidatePath(`/posts/${args.itemId}`)
-	revalidatePath("/")
-	revalidatePath("/search")
-	revalidatePath("/recipes")
-
-	revalidateProfilePaths(args.profileIds ?? [])
-	for (const tag of normalizeTags(args.tags).slice(0, 40)) {
-		revalidatePath(topicHref(tag))
-	}
+	revalidateDiscoveryBatch({ items: [args], profileIds: args.profileIds })
 }

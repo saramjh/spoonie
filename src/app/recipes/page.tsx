@@ -24,7 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Sheet, UnderlineTabs } from "@/components/kit"
 import { RecipeBookLoading } from "@/components/common/RouteLoading"
 import { cacheManager } from "@/shared/infra/unified-cache-manager"
-import { revalidateItemPage } from "@/shared/infra/revalidate-item"
+import { revalidateItemPages } from "@/shared/infra/revalidate-item"
 import { collectItemImageUrls, removeItemImages } from "@/shared/infra/item-images"
 import { RECIPE_BOOK_PAGE_SIZE, fetchRecipeBookPage } from "@/features/feed/data/recipe-book-repository"
 import { deleteItemsByIds } from "@/features/feed/data/item-detail"
@@ -167,7 +167,7 @@ function RecipesPageContent() {
 			const { error } = await deleteItemsByIds(supabase, selectedRecipes)
 
 			if (error) throw error
-			selectedRecipes.forEach((itemId) => revalidateItemPage(itemId)) // 지운 레시피의 미리 만든 페이지를 바로 내린다
+			void revalidateItemPages(selectedRecipes) // 지운 레시피의 미리 만든 페이지를 바로 내린다
 			removeItemImages(imageUrls) // 지운 레시피의 사진 파일도 지운다
 
 

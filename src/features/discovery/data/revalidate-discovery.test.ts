@@ -17,3 +17,17 @@ describe("editorial curator profile cache", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/recipes/6eaa37a1-6c0f-4841-aadd-7a2d980fbdbf")
   })
 })
+
+it("deduplicates shared invalidations without losing detail or topic paths", async () => {
+  const { revalidateDiscoveryBatch } = await import("./revalidate-discovery")
+  const ids = Array.from({ length: 10 }, (_, i) => `recipe-${i}`)
+  for (const itemId of ids) revalidateDiscoveryPaths({ itemId, profileIds: ["owner", "public"], tags: ["김치"] })
+  const original = vi.mocked(revalidatePath).mock.calls.map(([path]) => path)
+  vi.clearAllMocks()
+  revalidateDiscoveryBatch({ items: ids.map(itemId => ({ itemId, tags: ["김치"] })), profileIds: ["owner", "public"] })
+  const improved = vi.mocked(revalidatePath).mock.calls.map(([path]) => path)
+  expect(new Set(improved)).toEqual(new Set(original))
+  expect(improved.length).toBe(new Set(original).size)
+  expect(original.length).toBe(110)
+  expect(improved.length).toBe(29)
+})
