@@ -22,12 +22,16 @@ async function main() {
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 })
 
     const failures = []
+    const interceptedThirdParty = []
     page.on('requestfailed', (request) => {
       if (request.resourceType() === 'image') failures.push({ url: request.url(), error: request.failure()?.errorText })
     })
     page.on('response', (response) => {
-      if (response.request().resourceType() === 'image' && response.status() >= 400) {
-        failures.push({ url: response.url(), status: response.status() })
+      if (response.request().resourceType() !== 'image') return
+      if (response.status() >= 400) failures.push({ url: response.url(), status: response.status() })
+      const url = new URL(response.url())
+      if (url.origin !== base && url.hostname !== 'dtyiyzfftsewpckfkqmo.supabase.co' && response.fromServiceWorker()) {
+        interceptedThirdParty.push(response.url())
       }
     })
 
@@ -50,12 +54,14 @@ async function main() {
       return requests.map((request) => request.url).filter((url) => new URL(url).origin !== location.origin)
     })
     console.log(JSON.stringify({ controlled: true, cards: images.length, loaded: loaded.length,
-      broken: broken.slice(0, 8), failures: failures.slice(0, 8), cachedThirdParty: cachedThirdParty.slice(0, 8) }))
+      broken: broken.slice(0, 8), failures: failures.slice(0, 8), cachedThirdParty: cachedThirdParty.slice(0, 8),
+      interceptedThirdParty: interceptedThirdParty.slice(0, 8) }))
     assert.ok(images.length >= 25, 'the test must actually paginate beyond the first feed page')
     assert.ok(loaded.length >= 20, 'the majority of visible/visited food images must have decoded')
     assert.deepEqual(broken, [], 'no food image may be broken while scrolling with a controlling service worker')
     assert.deepEqual(failures, [], 'cross-origin image requests must not be failed by the service worker')
     assert.deepEqual(cachedThirdParty, [], 'external food photos must bypass the Workbox image cache')
+    assert.deepEqual(interceptedThirdParty, [], 'external food photos must bypass the service worker entirely')
     console.log('PASS PWA-controlled deep feed: food images render with no failed requests or external Workbox caching')
     await context.close()
   } finally {
