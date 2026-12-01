@@ -73,4 +73,7 @@ jobs:
           npm run test:navigation
           npm run test:search-pwa
           npm run test:idle-prefetch
-          npm run test:home-images-sw
+          # GitHub cloud egress can be served Wikimedia HTML/rate-limit pages,
+          # causing Chromium ORB failures unrelated to the PWA. The fixture
+          # verifies real SW-bypass and decoded media without external hosts.
+          SPOONIE_QA_FIXTURE_IMAGES=1 npm run test:home-images-sw

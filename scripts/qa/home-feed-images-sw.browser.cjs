@@ -6,6 +6,14 @@ const { chromium } = require('playwright-core')
 const base = process.env.SPOONIE_QA_URL?.replace(/\/$/, '')
 if (!base) throw new Error('SPOONIE_QA_URL is required')
 const steps = Number(process.env.SPOONIE_FEED_SCROLL_STEPS || 40)
+// Hosted CI egress occasionally receives non-image error pages from Wikimedia
+// (Chromium ERR_BLOCKED_BY_ORB). Exercise SW route ownership deterministically
+// in CI, while the normal/default local and production test uses real origins.
+const fixtureImages = process.env.SPOONIE_QA_FIXTURE_IMAGES === '1'
+const onePixelPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==',
+  'base64',
+)
 
 async function main() {
   const browser = await chromium.launch({
@@ -14,6 +22,20 @@ async function main() {
   })
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const fixtureRequests = []
+    if (fixtureImages) {
+      await context.route('**/*', async (route) => {
+        const request = route.request()
+        const url = new URL(request.url())
+        if (request.resourceType() === 'image' && url.origin !== new URL(base).origin &&
+          url.hostname !== 'dtyiyzfftsewpckfkqmo.supabase.co') {
+          fixtureRequests.push(url.href)
+          await route.fulfill({ status: 200, contentType: 'image/png', body: onePixelPng })
+        } else {
+          await route.continue()
+        }
+      })
+    }
     const page = await context.newPage()
     const initial = await page.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 30000 })
     assert.equal(initial.status(), 200)
@@ -55,9 +77,13 @@ async function main() {
     })
     console.log(JSON.stringify({ controlled: true, cards: images.length, loaded: loaded.length,
       broken: broken.slice(0, 8), failures: failures.slice(0, 8), cachedThirdParty: cachedThirdParty.slice(0, 8),
-      interceptedThirdParty: interceptedThirdParty.slice(0, 8) }))
+      interceptedThirdParty: interceptedThirdParty.slice(0, 8), fixtureImages,
+      fixtureRequests: fixtureRequests.length }))
     assert.ok(images.length >= 25, 'the test must actually paginate beyond the first feed page')
     assert.ok(loaded.length >= 20, 'the majority of visible/visited food images must have decoded')
+    if (fixtureImages) {
+      assert.ok(fixtureRequests.length >= 20, 'the browser, not the SW, must fetch third-party photos')
+    }
     assert.deepEqual(broken, [], 'no food image may be broken while scrolling with a controlling service worker')
     assert.deepEqual(failures, [], 'cross-origin image requests must not be failed by the service worker')
     assert.deepEqual(cachedThirdParty, [], 'external food photos must bypass the Workbox image cache')
