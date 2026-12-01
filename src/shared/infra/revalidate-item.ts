@@ -20,3 +20,19 @@ export function revalidateMyProfilePage() {
 		keepalive: true,
 	}).catch(() => {})
 }
+
+// Preserve every invalidation, but collapse bulk deletes into bounded requests.
+export async function revalidateItemPages(ids: string[]): Promise<boolean> {
+	const unique = [...new Set(ids.filter(Boolean))]
+	const results: boolean[] = []
+	for (let start = 0; start < unique.length; start += 10) {
+		const itemIds = unique.slice(start, start + 10)
+		results.push(await fetch("/api/revalidate", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ itemIds }),
+			keepalive: true,
+		}).then(response => response.ok).catch(() => false))
+	}
+	return results.every(Boolean)
+}

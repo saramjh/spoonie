@@ -3,7 +3,6 @@ import withPWA from "@ducanh2912/next-pwa";
 // PWA 서비스워커. 캐시 규칙은 workboxOptions.runtimeCaching에 두어야 적용된다
 // (최상위에 두면 무시되고 기본 규칙만 쓰여, Supabase API 응답까지 cross-origin 캐시에 저장됐었다).
 // 아래 규칙이 먼저 맞춰지고, 나머지는 플러그인 기본 규칙(해시된 정적 파일 캐시 우선, 문서 네트워크 우선 등)을 따른다.
-const SUPABASE_HOST = "dtyiyzfftsewpckfkqmo.supabase.co"
 
 const pwaConfig = withPWA({
 	dest: "public",
@@ -14,9 +13,11 @@ const pwaConfig = withPWA({
 	reloadOnOnline: true,
 	// 글꼴 조각(92개)은 설치 시 미리 받지 않고, 실제로 쓰는 글자 범위만 받아 캐시한다
 	publicExcludes: ["!noprecache/**/*", "!fonts/**/*"],
-	cacheOnFrontEndNav: true,
+	// Next already fetches RSC on navigation. Do not download the same page again
+	// as HTML just to warm an offline cache; actual document loads still use Workbox.
+	cacheOnFrontEndNav: false,
 	fallbacks: {
-		document: "/offline",
+		document: "/offline.html",
 	},
 	extendDefaultRuntimeCaching: true,
 	workboxOptions: {
@@ -25,13 +26,14 @@ const pwaConfig = withPWA({
 		additionalManifestEntries: [{ url: "/custom-sw.js", revision: Date.now().toString() }],
 		runtimeCaching: [
 			{
+				// Workbox serializes these callbacks: use a literal, not a module-scope variable.
 				// 로그인 정보·글 데이터(REST, 인증, 실시간, 함수)는 절대 캐시하지 않는다
-				urlPattern: ({ url }) => url.hostname === SUPABASE_HOST && !url.pathname.startsWith("/storage/v1/object/public/"),
+				urlPattern: ({ url }) => url.hostname === "dtyiyzfftsewpckfkqmo.supabase.co" && !url.pathname.startsWith("/storage/v1/object/public/"),
 				handler: "NetworkOnly",
 			},
 			{
 				// 업로드한 사진: 파일 이름이 바뀌지 않으므로 캐시 우선 (프로필 사진은 ?t= 로 새 주소가 된다)
-				urlPattern: ({ url }) => url.hostname === SUPABASE_HOST && url.pathname.startsWith("/storage/v1/object/public/"),
+				urlPattern: ({ url }) => url.hostname === "dtyiyzfftsewpckfkqmo.supabase.co" && url.pathname.startsWith("/storage/v1/object/public/"),
 				handler: "CacheFirst",
 				options: {
 					cacheName: "spoonie-photos",
