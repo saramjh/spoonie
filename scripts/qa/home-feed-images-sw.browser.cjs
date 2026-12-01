@@ -1,0 +1,65 @@
+// Real browser regression: third-party food photos must survive deep scrolling
+// when the installed Spoonie PWA service worker actually controls the page.
+const assert = require('node:assert/strict')
+const { chromium } = require('playwright-core')
+
+const base = process.env.SPOONIE_QA_URL?.replace(/\/$/, '')
+if (!base) throw new Error('SPOONIE_QA_URL is required')
+const steps = Number(process.env.SPOONIE_FEED_SCROLL_STEPS || 40)
+
+async function main() {
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROME_EXECUTABLE ? { executablePath: process.env.CHROME_EXECUTABLE } : {}),
+  })
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
+    const initial = await page.goto(base + '/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+    assert.equal(initial.status(), 200)
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 })
+
+    const failures = []
+    page.on('requestfailed', (request) => {
+      if (request.resourceType() === 'image') failures.push({ url: request.url(), error: request.failure()?.errorText })
+    })
+    page.on('response', (response) => {
+      if (response.request().resourceType() === 'image' && response.status() >= 400) {
+        failures.push({ url: response.url(), status: response.status() })
+      }
+    })
+
+    for (let i = 0; i < steps; i++) {
+      await page.evaluate(() => window.scrollBy(0, 675))
+      await page.waitForTimeout(380)
+    }
+    await page.waitForTimeout(1100)
+    const images = await page.locator('main img[alt]').evaluateAll((nodes) =>
+      nodes.filter((node) => node.alt).map((node) => ({
+        alt: node.alt, src: node.currentSrc || node.src,
+        complete: node.complete, width: node.naturalWidth,
+      }))
+    )
+    const broken = images.filter((image) => image.complete && image.width === 0)
+    const loaded = images.filter((image) => image.width > 0)
+    const cachedThirdParty = await page.evaluate(async () => {
+      const cache = await caches.open('static-image-assets')
+      const requests = await cache.keys()
+      return requests.map((request) => request.url).filter((url) => new URL(url).origin !== location.origin)
+    })
+    console.log(JSON.stringify({ controlled: true, cards: images.length, loaded: loaded.length,
+      broken: broken.slice(0, 8), failures: failures.slice(0, 8), cachedThirdParty: cachedThirdParty.slice(0, 8) }))
+    assert.ok(images.length >= 25, 'the test must actually paginate beyond the first feed page')
+    assert.ok(loaded.length >= 20, 'the majority of visible/visited food images must have decoded')
+    assert.deepEqual(broken, [], 'no food image may be broken while scrolling with a controlling service worker')
+    assert.deepEqual(failures, [], 'cross-origin image requests must not be failed by the service worker')
+    assert.deepEqual(cachedThirdParty, [], 'external food photos must bypass the Workbox image cache')
+    console.log('PASS PWA-controlled deep feed: food images render with no failed requests or external Workbox caching')
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+}
+main().catch((error) => { console.error(error); process.exitCode = 1 })

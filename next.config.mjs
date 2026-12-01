@@ -42,6 +42,14 @@ const pwaConfig = withPWA({
 				},
 			},
 			{
+				// 외부 음식 사진은 Workbox 캐시에 넣지 않는다. 기본 이미지 캐시 전략을
+				// 통과하면 SW가 제어하는 무한 스크롤에서 네트워크 요청이 실패할 수 있다.
+				// 브라우저 HTTP 캐시는 그대로 사용하며, Supabase 업로드 사진은 위 규칙에서 캐시한다.
+				urlPattern: ({ request, sameOrigin, url }) =>
+					request.destination === "image" && !sameOrigin && url.hostname !== "dtyiyzfftsewpckfkqmo.supabase.co",
+				handler: "NetworkOnly",
+			},
+			{
 				// 자체 호스팅 글꼴: 파일 이름이 고정이므로 캐시 우선
 				urlPattern: /\/fonts\/pretendard\/.*\.woff2$/,
 				handler: "CacheFirst",

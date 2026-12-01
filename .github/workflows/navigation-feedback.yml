@@ -73,3 +73,4 @@ jobs:
           npm run test:navigation
           npm run test:search-pwa
           npm run test:idle-prefetch
+          npm run test:home-images-sw
