@@ -47,8 +47,8 @@ const DISPLAY_MINIMUM = 0.1
 export function formatDisplayAmount(amount: number, unit?: string | null): string {
 	if (!Number.isFinite(amount) || amount <= 0 || amount > Number.MAX_SAFE_INTEGER) return ""
 
-	// 양이 매우 작아도 "0개"/"0g"로 오해시키지 않고 실제 상한을 표시한다.
-	if (amount < DISPLAY_MINIMUM) return "<0.1"
+	// 부등호나 임의의 측정치를 제시하지 않고 조리자가 이해할 수 있는 자연어로 표현한다.
+	if (amount < DISPLAY_MINIMUM) return "아주 조금"
 
 	const near = (value: number) => Math.abs(amount - value) <= Math.max(1e-9, amount * 1e-12)
 	const approximate = (value: number, text: string) => near(value) ? text : `약 ${text}`
@@ -81,6 +81,12 @@ export function formatDisplayAmount(amount: number, unit?: string | null): strin
 	const digits = amount < 1 ? 2 : 1
 	const shown = Number(amount.toFixed(digits))
 	return approximate(shown, String(shown))
+}
+
+// 화면상의 극소량은 단위를 붙이지 않는다. ("아주 조금개"/"아주 조금g" 방지)
+// 실제 입력 필드·계산값·JSON-LD의 단위는 그대로 사용한다.
+export function formatDisplayUnit(amount: number, unit?: string | null): string {
+	return Number.isFinite(amount) && amount > 0 && amount < DISPLAY_MINIMUM ? "" : unit ?? ""
 }
 
 export function formatCookingTime(minutes: number | null | undefined): string | null {

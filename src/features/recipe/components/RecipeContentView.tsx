@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, CircleDot, Circle, Minus, Plus, CircleHelp, Scale, ChevronRight, RotateCcw, Play } from "lucide-react"
 import Link from "@/components/kit/NavigationLink"
 import { Ingredient, RecipeStep } from "@/types/item"
-import { formatAmount, formatDisplayAmount } from "@/features/recipe/domain/recipe-amount"
+import { formatAmount, formatDisplayAmount, formatDisplayUnit } from "@/features/recipe/domain/recipe-amount"
 import { initialReferenceIndex, parseAmountInput, selectReference, scaleForReference, type Reference } from "@/features/recipe/domain/recipe-adjustment"
 import { cn } from "@/lib/utils"
 import StepMode from "@/features/recipe/components/StepMode"
@@ -211,7 +211,7 @@ export default function RecipeContentView({ initialServings, ingredients, steps,
 				{isScaled && !adjusting && (
 					<p className="mt-2 text-meta text-ink-soft">
 						{referenceIngredient
-							? `${referenceIngredient.name} ${formatDisplayAmount(reference!.target, referenceIngredient.unit)}${referenceIngredient.unit}에 맞춘 양이에요.`
+							? `${referenceIngredient.name} ${formatDisplayAmount(reference!.target, referenceIngredient.unit)}${formatDisplayUnit(reference!.target, referenceIngredient.unit)}에 맞춘 양이에요.`
 							: `원래 ${baseServings}인분 기준에서 바꾼 양이에요.`}{" "}
 						<button type="button" onClick={resetScale} className="font-medium text-ink underline underline-offset-4">
 							원래대로
@@ -238,6 +238,7 @@ export default function RecipeContentView({ initialServings, ingredients, steps,
 						{scaled.map((ing, index) => {
 							const isChecked = checked.has(index)
 							const amountText = formatDisplayAmount(ing.amount, ing.unit)
+							const unitText = formatDisplayUnit(ing.amount, ing.unit)
 							const amountClass = cn(
 								"rounded-sm px-1 text-heading tabular-nums transition-colors duration-500 motion-reduce:transition-none",
 								changed.has(index) ? "bg-changed-mark text-ink" : "bg-transparent",
@@ -257,7 +258,7 @@ export default function RecipeContentView({ initialServings, ingredients, steps,
 										>
 											{selected ? <CircleDot className="h-5 w-5 flex-shrink-0 text-ink" aria-hidden /> : <Circle className="h-5 w-5 flex-shrink-0 text-ink-soft" aria-hidden />}
 											<span className="min-w-0 flex-1 text-read text-ink">{ing.name}</span>
-											{!selected && <span className="flex-shrink-0 text-right"><span className="text-heading tabular-nums text-ink">{amountText}</span>{ing.unit && <span className="ml-1 text-meta text-ink-soft">{ing.unit}</span>}</span>}
+											{!selected && <span className="flex-shrink-0 text-right"><span className="text-heading tabular-nums text-ink">{amountText}</span>{unitText && <span className="ml-1 text-meta text-ink-soft">{unitText}</span>}</span>}
 										</button>
 										{selected && (
 											<div className="ml-9 mb-2 mt-1 grid grid-cols-[3rem_7rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
@@ -294,7 +295,7 @@ export default function RecipeContentView({ initialServings, ingredients, steps,
 										<span className={cn("flex-1 text-read text-ink", isChecked && "text-ink-soft line-through decoration-ink-soft/70")}>{ing.name}</span>
 										<span className="flex-shrink-0 text-right">
 											<span className={amountClass}>{amountText}</span>
-											{ing.unit && <span className={cn("text-label text-ink-soft", !amountText && "pl-1")}>{ing.unit}</span>}
+											{unitText && <span className={cn("text-label text-ink-soft", !amountText && "pl-1")}>{unitText}</span>}
 										</span>
 									</button>
 								</li>
@@ -388,7 +389,7 @@ export default function RecipeContentView({ initialServings, ingredients, steps,
 						className="fixed left-1/2 z-[55] flex w-full max-w-md -translate-x-1/2 flex-wrap items-center gap-2 border-t border-border bg-paper px-[14px] py-[10px]"
 						style={{ bottom: keyboardInset > 80 ? String(keyboardInset) + "px" : "env(safe-area-inset-bottom)" }}
 					>
-            <p role="status" className="w-full text-caption leading-5 text-ink-soft">{invalidAmount ? "0보다 큰 수량을 입력해 주세요." : draftReference ? `${ingredients[draftReference.index].name} ${formatDisplayAmount(draftReference.target, ingredients[draftReference.index].unit)} ${ingredients[draftReference.index].unit}에 맞춘 양이에요.` : `원래 ${baseServings}인분을 미리 보고 있어요.`}</p>
+            <p role="status" className="w-full text-caption leading-5 text-ink-soft">{invalidAmount ? "0보다 큰 수량을 입력해 주세요." : draftReference ? `${ingredients[draftReference.index].name} ${formatDisplayAmount(draftReference.target, ingredients[draftReference.index].unit)}${formatDisplayUnit(draftReference.target, ingredients[draftReference.index].unit)}에 맞춘 양이에요.` : `원래 ${baseServings}인분을 미리 보고 있어요.`}</p>
 						<button type="button" onClick={resetScale} className="flex h-12 items-center gap-1 rounded-md border border-border px-3 text-label text-ink">
 							<RotateCcw className="h-4 w-4" aria-hidden />원래대로
 						</button>
