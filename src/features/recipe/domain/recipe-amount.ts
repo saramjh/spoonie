@@ -35,18 +35,52 @@ export function formatAmount(amount: number, unit?: string | null): string {
 	return amount < 10 ? trimDecimal(amount, 1) : String(Math.round(amount))
 }
 
-// 화면에서는 6 2/3처럼 떨어진 두 숫자 대신 6⅔처럼 한눈에 읽히는 부엌 분수로 보여 준다.
-// JSON-LD 등 기계 판독용 문자열은 기존 formatAmount를 그대로 사용한다.
-const DISPLAY_FRACTIONS: Record<string, string> = {
-	"1/4": "¼", "1/3": "⅓", "1/2": "½", "2/3": "⅔", "3/4": "¾",
-}
+// 계산용 원본값이나 JSON-LD의 ASCII 표기(formatAmount)는 건드리지 않는다.
+// 화면은 조리 가능한 분수/소수만 보여 주고 반올림 시 "약"을 명시한다.
+const DISPLAY_FRACTIONS: Array<[number, string]> = [
+	[1 / 8, "⅛"], [1 / 4, "¼"], [1 / 3, "⅓"], [3 / 8, "⅜"],
+	[1 / 2, "½"], [5 / 8, "⅝"], [2 / 3, "⅔"], [3 / 4, "¾"], [7 / 8, "⅞"],
+]
+const DISPLAY_FRACTION_TOLERANCE = 0.035
+const DISPLAY_MINIMUM = 0.1
 
 export function formatDisplayAmount(amount: number, unit?: string | null): string {
-	const text = formatAmount(amount, unit)
-	const [whole, fraction] = text.split(" ")
-	return fraction && DISPLAY_FRACTIONS[fraction]
-		? whole + DISPLAY_FRACTIONS[fraction]
-		: DISPLAY_FRACTIONS[text] ?? text
+	if (!Number.isFinite(amount) || amount <= 0 || amount > Number.MAX_SAFE_INTEGER) return ""
+
+	// 양이 매우 작아도 "0개"/"0g"로 오해시키지 않고 실제 상한을 표시한다.
+	if (amount < DISPLAY_MINIMUM) return "<0.1"
+
+	const near = (value: number) => Math.abs(amount - value) <= Math.max(1e-9, amount * 1e-12)
+	const approximate = (value: number, text: string) => near(value) ? text : `약 ${text}`
+
+	if (unit && METRIC_UNITS.has(unit.trim())) {
+		const digits = amount < 10 ? 1 : 0
+		const shown = Number(amount.toFixed(digits))
+		return approximate(shown, String(shown))
+	}
+
+	const whole = Math.floor(amount)
+	const remainder = amount - whole
+	if (near(whole)) return String(whole)
+	if (near(whole + 1)) return String(whole + 1)
+
+	const fraction = DISPLAY_FRACTIONS.reduce<[number, string] | null>((best, item) =>
+		!best || Math.abs(remainder - item[0]) < Math.abs(remainder - best[0]) ? item : best, null)
+	if (fraction && near(whole + fraction[0])) return `${whole || ""}${fraction[1]}`
+
+	// 입력 자체가 0.1·1.3처럼 이미 간결한 정확한 소수라면 분수로 억지 변환하지 않는다.
+	const tenths = Number(amount.toFixed(1))
+	if (near(tenths)) return String(tenths)
+
+	if (remainder < DISPLAY_FRACTION_TOLERANCE) return `약 ${whole}`
+	if (1 - remainder < DISPLAY_FRACTION_TOLERANCE) return `약 ${whole + 1}`
+	if (fraction && Math.abs(remainder - fraction[0]) < DISPLAY_FRACTION_TOLERANCE)
+		return `약 ${whole || ""}${fraction[1]}`
+
+	// 조리 중 긴 무한소수 대신 최대 두 자리(1 미만), 그 외 한 자리로 제한한다.
+	const digits = amount < 1 ? 2 : 1
+	const shown = Number(amount.toFixed(digits))
+	return approximate(shown, String(shown))
 }
 
 export function formatCookingTime(minutes: number | null | undefined): string | null {
