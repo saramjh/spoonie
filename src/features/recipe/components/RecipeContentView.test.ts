@@ -42,3 +42,19 @@ it("shows compact proper fractions without changing the underlying ingredient am
   expect(html).not.toContain("6 2/3")
   expect(html).toContain("50")
 })
+
+
+it("uses approximate practical amounts and never false zero for very small scaled ingredients", () => {
+  const html = renderToStaticMarkup(createElement(RecipeContentView, {
+    initialServings: 1,
+    ingredients: [
+      { name: "김", amount: 1 / 7, unit: "장" },
+      { name: "소금", amount: 0.001, unit: "g" },
+      { name: "물", amount: 12.6, unit: "ml" },
+    ],
+    steps: [],
+  }))
+  expect(html).toContain("약 ⅛")
+  expect(html).toContain("&lt;0.1")
+  expect(html).toContain("약 13")
+})
