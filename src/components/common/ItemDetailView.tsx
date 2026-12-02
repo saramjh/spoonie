@@ -462,16 +462,6 @@ export default function ItemDetailView({ item, initialPoll }: ItemDetailViewProp
 									</DropdownMenuItem>
 								</DropdownMenuContent>
 							</DropdownMenu>
-						) : isRecipe ? (
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button variant="ghost" size="icon" className="h-11 w-11" aria-label="더보기"><MoreHorizontal className="h-5 w-5" aria-hidden /></Button>
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end" className="min-w-[8rem]">
-									{currentUser && <div className="p-2"><FollowButton userId={item.user_id} initialIsFollowing={item.is_following} eventOrigin="detail" /></div>}
-									<DropdownMenuItem onClick={handleShare} className="min-h-11 cursor-pointer gap-2"><Share2 className="h-4 w-4" aria-hidden />공유</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
 						) : (
 							currentUser && <FollowButton userId={item.user_id} initialIsFollowing={item.is_following} eventOrigin="detail" />
 						)}
