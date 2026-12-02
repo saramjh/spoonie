@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { X } from "lucide-react"
 import { Ingredient, RecipeStep } from "@/types/item"
-import { formatAmount } from "@/features/recipe/domain/recipe-amount"
+import { formatDisplayAmount } from "@/features/recipe/domain/recipe-amount"
 import { cn } from "@/lib/utils"
 import { logEvent } from "@/shared/infra/events"
 import { useRouter } from "@/shared/lib/navigation"
@@ -186,7 +186,7 @@ export default function StepMode({ steps, ingredients, servingsLabel, startAt, r
 								<li key={i} className="flex justify-between gap-3 py-2.5 text-read">
 									<span>{ing.name}</span>
 									<span className="font-semibold tabular-nums">
-										{formatAmount(ing.amount, ing.unit)}
+										{formatDisplayAmount(ing.amount, ing.unit)}
 										<span className="font-normal text-ink-soft">{ing.unit}</span>
 									</span>
 								</li>

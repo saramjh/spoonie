@@ -31,3 +31,14 @@ it("does not offer a ratio adjustment without a second ingredient or a positive 
   }))
   expect(html).not.toContain("보유량으로 재료량 맞추기")
 })
+
+it("shows compact proper fractions without changing the underlying ingredient amount", () => {
+  const html = renderToStaticMarkup(createElement(RecipeContentView, {
+    initialServings: 1,
+    ingredients: [{ name: "김", amount: 6 + 2 / 3, unit: "장" }, { name: "물", amount: 50, unit: "ml" }],
+    steps: [],
+  }))
+  expect(html).toContain("6⅔")
+  expect(html).not.toContain("6 2/3")
+  expect(html).toContain("50")
+})

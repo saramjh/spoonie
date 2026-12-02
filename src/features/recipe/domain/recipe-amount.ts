@@ -35,6 +35,20 @@ export function formatAmount(amount: number, unit?: string | null): string {
 	return amount < 10 ? trimDecimal(amount, 1) : String(Math.round(amount))
 }
 
+// 화면에서는 6 2/3처럼 떨어진 두 숫자 대신 6⅔처럼 한눈에 읽히는 부엌 분수로 보여 준다.
+// JSON-LD 등 기계 판독용 문자열은 기존 formatAmount를 그대로 사용한다.
+const DISPLAY_FRACTIONS: Record<string, string> = {
+	"1/4": "¼", "1/3": "⅓", "1/2": "½", "2/3": "⅔", "3/4": "¾",
+}
+
+export function formatDisplayAmount(amount: number, unit?: string | null): string {
+	const text = formatAmount(amount, unit)
+	const [whole, fraction] = text.split(" ")
+	return fraction && DISPLAY_FRACTIONS[fraction]
+		? whole + DISPLAY_FRACTIONS[fraction]
+		: DISPLAY_FRACTIONS[text] ?? text
+}
+
 export function formatCookingTime(minutes: number | null | undefined): string | null {
 	if (!minutes || minutes <= 0) return null
 	const hours = Math.floor(minutes / 60)
