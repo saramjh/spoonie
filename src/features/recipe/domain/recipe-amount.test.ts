@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatAmount, formatDisplayAmount } from "./recipe-amount"
+import { formatAmount, formatDisplayAmount, formatDisplayUnit } from "./recipe-amount"
 
 describe("readable kitchen fractions", () => {
   it.each([
@@ -30,9 +30,9 @@ describe("practical finite ingredient quantities", () => {
     [0.1, "개", "0.1"],
     [10.5, "장", "10½"],
     [20.1, "장", "20.1"],
-    [0.00001, "g", "<0.1"],
-    [1 / 11, "장", "<0.1"],
-    [0.05, "ml", "<0.1"],
+    [0.00001, "g", "아주 조금"],
+    [1 / 11, "장", "아주 조금"],
+    [0.05, "ml", "아주 조금"],
     [1.02, "컵", "약 1"],
     [2.00000000000001, "장", "2"],
     [100.75, "장", "100¾"],
@@ -66,5 +66,19 @@ describe("practical finite ingredient quantities", () => {
     expect(formatAmount(10.5, "장")).toBe("10 1/2") // Existing JSON-LD fraction stays unchanged
     expect(formatAmount(10.1, "장")).toBe("10") // Existing large-count rounding stays unchanged
     expect(formatDisplayAmount(10.1, "장")).toBe("10.1")
+  })
+})
+
+
+describe("tiny amounts in plain Korean", () => {
+  it.each(["개", "장", "g", "mL", "큰술", "컵"])("does not append %s to an unmeasurable tiny amount", (unit) => {
+    expect(formatDisplayAmount(0.01, unit) + formatDisplayUnit(0.01, unit)).toBe("아주 조금")
+  })
+
+  it("retains all normal units and precision while preserving the raw input", () => {
+    expect(formatDisplayAmount(0.1, "개") + formatDisplayUnit(0.1, "개")).toBe("0.1개")
+    expect(formatDisplayAmount(1 / 7, "장") + formatDisplayUnit(1 / 7, "장")).toBe("약 ⅛장")
+    expect(formatDisplayAmount(50, "mL") + formatDisplayUnit(50, "mL")).toBe("50mL")
+    expect(formatAmount(0.01, "g")).toBe("0") // Existing machine-readable formatter not changed here
   })
 })

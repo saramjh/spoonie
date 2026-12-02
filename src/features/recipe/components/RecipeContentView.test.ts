@@ -55,6 +55,8 @@ it("uses approximate practical amounts and never false zero for very small scale
     steps: [],
   }))
   expect(html).toContain("약 ⅛")
-  expect(html).toContain("&lt;0.1")
+  expect(html).toContain("아주 조금")
+  expect(html).not.toContain("아주 조금g")
+  expect(html).not.toContain("&lt;0.1")
   expect(html).toContain("약 13")
 })
