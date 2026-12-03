@@ -22,11 +22,11 @@ export async function POST(request: Request) {
 	if (!UUID.test(itemId)) return NextResponse.json({ error: "invalid item" }, { status: 400 })
 
 	const supabase = createSupabasePublicClient()
-	const { data: item, error } = await supabase.from("items").select("user_id, tags").eq("id", itemId).eq("is_public", true).maybeSingle()
+	const { data: item, error } = await supabase.from("items").select("user_id, tags, item_type").eq("id", itemId).eq("is_public", true).maybeSingle()
 	if (error) return NextResponse.json({ error: "lookup failed" }, { status: 500 })
 	if (!item) return NextResponse.json({ error: "not found" }, { status: 404 })
 	const { data: profile } = await supabase.from("profiles").select("public_id").eq("id", item.user_id).maybeSingle()
 
-	revalidateDiscoveryPaths({ itemId, profileIds: [item.user_id, profile?.public_id], tags: item.tags ?? [] })
+	revalidateDiscoveryPaths({ itemId, profileIds: [item.user_id, profile?.public_id], tags: item.tags ?? [], itemType: item.item_type === "recipe" ? "recipe" : "post" })
 	return NextResponse.json({ revalidated: true })
 }

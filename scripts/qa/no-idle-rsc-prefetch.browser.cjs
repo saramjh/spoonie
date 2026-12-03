@@ -40,9 +40,9 @@ async function main() {
     await waitForIntentHydration(page)
     await recipeLink.hover()
     await page.waitForTimeout(1000)
-    assert.ok(prefetches.some(x => x.pathname.startsWith('/recipes/')),
-      'Hovering an intended recipe link should still warm its destination')
-    console.log('PASS intended recipe: hover warms only the selected destination')
+    assert.equal(prefetches.length, 0,
+      'Hovering a public recipe link must not warm an unopened RSC destination')
+    console.log('PASS intended recipe: hover does not speculate; real click still navigates')
 
     await recipeLink.click()
     await page.waitForURL(u => u.pathname.startsWith('/recipes/'), { timeout: 20000 })
