@@ -4,12 +4,13 @@ const { chromium } = require('playwright-core')
 const origin = process.env.SPOONIE_QA_URL
 if (!origin) throw new Error('SPOONIE_QA_URL is required')
 
-// Wait for the actual Next/React event handler before testing hover/touch.
-// A visible server-rendered card is not proof of client hydration.
+// Wait for React/Next's click handler before testing hover/touch.
+// A visible server-rendered card is not proof of client hydration; the old
+// onPointerEnter hydration sentinel was intentionally removed with prefetch.
 const waitForIntentHydration = (page) => page.waitForFunction(() => {
   const link = document.querySelector('a[href^="/recipes/"]')
   return !!link && Object.keys(link).some(key =>
-    key.startsWith('__reactProps') && typeof link[key].onPointerEnter === 'function'
+    key.startsWith('__reactProps') && typeof link[key].onClick === 'function'
   )
 }, null, { timeout: 20000 })
 
@@ -40,9 +41,9 @@ async function main() {
     await waitForIntentHydration(page)
     await recipeLink.hover()
     await page.waitForTimeout(1000)
-    assert.ok(prefetches.some(x => x.pathname.startsWith('/recipes/')),
-      'Hovering an intended recipe link should still warm its destination')
-    console.log('PASS intended recipe: hover warms only the selected destination')
+    assert.equal(prefetches.length, 0,
+      'Hovering a public recipe link must not warm an unopened RSC destination')
+    console.log('PASS intended recipe: hover does not speculate; real click still navigates')
 
     await recipeLink.click()
     await page.waitForURL(u => u.pathname.startsWith('/recipes/'), { timeout: 20000 })

@@ -266,7 +266,7 @@ export default function PostForm({ userId, isEditMode = false, initialData, onNa
 				const creationOrigin = sourceRecipeId && sourceOrigin ? `${sourceOrigin}:${sourceRecipeId}` : "manual"
 				void afterCommit("analytics", () => logEvent("recipeed_create", itemId, creationOrigin))
 			}
-			await afterCommit("revalidate", () => revalidateItemPage(itemId, initialData?.tags ?? [])) // 상세 + sitemap/topic/profile 검색 자산을 즉시 갱신
+			if (values.is_public || initialData?.is_public) await afterCommit("revalidate", () => revalidateItemPage(itemId, initialData?.tags ?? [])) // 상세 + sitemap/topic/profile 검색 자산을 즉시 갱신
 			// 고치면서 빠진 사진 파일을 저장소에서 지운다
 			if (isEditMode && initialData) removeDroppedImages(initialData.image_urls || [], uploadedImageUrls)
 			// 레시피 상세의 "만들어 본 기록"이 바로 보이도록 관계 캐시를 비운다

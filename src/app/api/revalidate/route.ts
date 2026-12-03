@@ -39,11 +39,16 @@ export async function POST(request: Request) {
 	}
 
 	// One bounded lookup per deletion batch; retain the original ownership and missing-row behavior.
-	const { data: items, error } = await supabase.from("items").select("id, user_id, tags").in("id", itemIds)
+	const { data: items, error } = await supabase.from("items").select("id, user_id, tags, item_type, is_public").in("id", itemIds)
 	if (error) return NextResponse.json({ error: "lookup failed" }, { status: 500 })
 	if (items?.some(item => item.user_id !== user.id)) return NextResponse.json({ error: "forbidden" }, { status: 403 })
 	const byId = new Map((items ?? []).map(item => [item.id, item]))
-	const affected = itemIds.map(id => ({ itemId: id, tags: normalizeTags([...(byId.get(id)?.tags ?? []), ...(!batch ? previousTags : [])]).slice(0, 40) }))
+	const affected = itemIds.map(id => ({
+    itemId: id,
+    itemType: byId.get(id)?.item_type === "recipe" || byId.get(id)?.item_type === "post"
+      ? byId.get(id)!.item_type as "recipe" | "post" : undefined,
+    tags: normalizeTags([...(byId.get(id)?.tags ?? []), ...(!batch ? previousTags : [])]).slice(0, 40),
+  }))
 	revalidateDiscoveryBatch({ items: affected, profileIds })
 	return NextResponse.json({ revalidated: true, topics: new Set(affected.flatMap(item => item.tags)).size })
 }

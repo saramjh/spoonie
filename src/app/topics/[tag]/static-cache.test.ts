@@ -7,7 +7,7 @@ const browser=readFileSync(resolve(import.meta.dirname,"topic-browser.tsx"),"utf
 
 describe("public topic cache boundary",()=>{
   it("never accesses per-request searchParams or cookies while generating canonical public HTML",()=>{
-    expect(page).toContain("export const revalidate = 1800")
+    expect(page).toContain("export const revalidate = 600")
     expect(page).toContain("generateStaticParams")
     expect(page).not.toMatch(/\bsearchParams\b\s*[:?]/)
     expect(page).not.toMatch(/(?:cookies|headers|connection)\s*\(/)

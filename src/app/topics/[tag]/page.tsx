@@ -41,8 +41,8 @@ function topicSearchSignals(tag: string, items: PublicDiscoveryItem[]) {
 
 // The canonical public page must not read request searchParams/cookies/headers.
 // Query-only tab and paging state belongs in TopicBrowser, keeping ISR cacheable.
-// Topic edits/release invalidate this path immediately; the 30-minute fallback avoids needless repeated ISR invocations.
-export const revalidate = 1800
+// Topic edits/release invalidate this path immediately; the 10-minute fallback avoids needless repeated ISR invocations.
+export const revalidate = 600
 export async function generateStaticParams() { return [] }
 
 type TopicProps = { params: Promise<{tag: string}> }

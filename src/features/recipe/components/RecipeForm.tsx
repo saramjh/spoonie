@@ -391,7 +391,7 @@ export default function RecipeForm({
 		successNotified = true
 		if (!isEditMode) await afterCommit("analytics", () => logEvent("recipe_create", itemId, entrySource ?? (forkFrom ? "fork" : "recipe_form")))
 		if (!isEditMode && forkFrom) void afterCommit("analytics", () => logEvent("derived_create", itemId, "fork"))
-		await afterCommit("revalidate", () => revalidateItemPage(itemId, initialData?.tags ?? [])) // 상세 + sitemap/topic/profile 검색 자산을 즉시 갱신
+		if (values.is_public || initialData?.is_public) await afterCommit("revalidate", () => revalidateItemPage(itemId, initialData?.tags ?? [])) // 상세 + sitemap/topic/profile 검색 자산을 즉시 갱신
 		// 고치면서 빠진 사진(대표·단계) 파일을 저장소에서 지운다
 		if (isEditMode && initialData) {
 			removeDroppedImages(

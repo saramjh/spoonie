@@ -188,7 +188,7 @@ export default function PostCard({
           .eq('user_id', currentUser?.id) // 보안: 자신의 아이템만 삭제
 
         if (error) throw error
-        revalidateItemPage(item.item_id || item.id, item.tags ?? []) // 상세 + 검색 자산에서 즉시 제거
+        if (item.is_public) revalidateItemPage(item.item_id || item.id, item.tags ?? []) // 상세 + 검색 자산에서 즉시 제거
         removeItemImages(imageUrls) // 지운 글의 사진 파일도 지운다
 
 
