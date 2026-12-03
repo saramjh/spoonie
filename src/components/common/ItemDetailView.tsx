@@ -264,7 +264,7 @@ export default function ItemDetailView({ item, initialPoll }: ItemDetailViewProp
 			const { error } = await deleteOwnItem(supabase, item.item_id, currentUser.id) // 보안 검증
 			
 			if (error) throw error
-			if (item.is_public) revalidateItemPage(item.item_id, item.tags ?? []) // 상세 + 검색 자산에서 즉시 제거
+			revalidateItemPage(item.item_id, item.tags ?? []) // 상세 + 검색 자산에서 즉시 제거
 			removeItemImages(imageUrls) // 지운 글의 사진 파일도 지운다
 			
 
