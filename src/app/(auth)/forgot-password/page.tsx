@@ -1,9 +1,8 @@
-import { resolveAuthEntryContext } from "@/shared/lib/partner-entry"
-import ForgotPasswordClient from "./forgot-password-client"
+import {Suspense} from "react"
+import {AuthEntryLoading} from "../auth-entry-client"
+import EntryClient from "./entry-client"
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>
-
-export default async function Page({ searchParams }: { searchParams: SearchParams }) {
-	const { next, partnerSource } = resolveAuthEntryContext(await searchParams)
-	return <ForgotPasswordClient next={next} partnerSource={partnerSource} />
+// The public shell contains no user cookies, per-request query or personal data.
+export default function Page(){
+  return <Suspense fallback={<AuthEntryLoading />}><EntryClient /></Suspense>
 }
