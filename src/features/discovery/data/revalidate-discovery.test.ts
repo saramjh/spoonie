@@ -11,6 +11,13 @@ describe("editorial curator profile cache", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/curators")
     expect(revalidatePath).toHaveBeenCalledWith("/profile/235df2cb")
   })
+  it("immediately invalidates a recipe and its topic when content changes", () => {
+    const itemId = "6eaa37a1-6c0f-4841-aadd-7a2d980fbdbf"
+    revalidateDiscoveryPaths({ itemId, tags: ["김치"], profileIds: ["235df2cb"] })
+    expect(revalidatePath).toHaveBeenCalledWith(`/recipes/${itemId}`)
+    expect(revalidatePath).toHaveBeenCalledWith("/topics/%EA%B9%80%EC%B9%98")
+    expect(revalidatePath).toHaveBeenCalledWith("/profile/235df2cb")
+  })
   it("also invalidates the curator directory on an authorized public Recipe release", () => {
     revalidateDiscoveryPaths({ itemId: "6eaa37a1-6c0f-4841-aadd-7a2d980fbdbf", profileIds:["235df2cb"] })
     expect(revalidatePath).toHaveBeenCalledWith("/curators")
