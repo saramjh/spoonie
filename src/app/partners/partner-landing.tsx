@@ -1,17 +1,8 @@
 import Image from "next/image"
-import Link from "@/components/kit/NavigationLink"
 
-import { buttonVariants } from "@/components/ui/button"
 import { PageHeader } from "@/components/kit"
-import { loadUserOnboardingRequests } from "@/features/onboarding/data/onboarding-admin"
-import { createSupabaseServerComponentClient } from "@/shared/infra/supabase-server"
-import {
-  authEntryHref,
-  type PartnerEntrySource,
-  withPartnerEntry,
-} from "@/shared/lib/partner-entry"
-import PartnerActionLink from "./partner-action-link"
-import PartnerOnboardingForm from "./partner-onboarding-form"
+import type { PartnerEntrySource } from "@/shared/lib/partner-entry"
+import { PartnerHeroAction, PartnerSetupAction } from "./partner-session-actions"
 import PartnerProductTour from "./partner-product-tour"
 
 type Segment = "creator" | "brand"
@@ -58,28 +49,8 @@ const copy: Record<
   },
 }
 
-export default async function PartnerLanding({ segment }: { segment: Segment }) {
+export default function PartnerLanding({ segment }: { segment: Segment }) {
   const text = copy[segment]
-  const supabase = await createSupabaseServerComponentClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  const directNext = "/recipes/new"
-  const setupNext = segment === "creator" ? "/partners/creators/import" : text.sourcePath + "?setup=1#setup"
-  const directHref = user
-    ? withPartnerEntry(directNext, text.entry)
-    : authEntryHref("/signup", directNext, text.entry)
-  const loginHref = authEntryHref("/login", text.sourcePath, text.entry)
-  const setupButtonClass = buttonVariants({
-    variant: "outline",
-    size: "lg",
-    className: "mt-4 w-full",
-  })
-  const brandRequests = user && segment === "brand"
-    ? (await loadUserOnboardingRequests(user.id)).filter((request) => request.actorType === "brand")
-    : []
-
   return (
     <div className="min-h-screen bg-paper">
       <PageHeader title={segment === "creator" ? "크리에이터 안내" : "브랜드 안내"} />
@@ -98,18 +69,7 @@ export default async function PartnerLanding({ segment }: { segment: Segment }) 
             </div>
             <figcaption className="mt-1.5 text-meta text-ink-soft">구성 예시 이미지 · 실제 사용자 활동이 아닙니다.</figcaption>
           </figure>
-          <PartnerActionLink href={directHref} segment={segment}
-            action={user ? "hero_recipe_create_open" : "hero_signup_to_recipe"}
-            className={buttonVariants({ variant: "default", size: "lg", className: "mt-4 w-full" })}>
-            {text.directCta}
-          </PartnerActionLink>
-          {!user && (
-            <p className="mt-3 text-center text-meta text-ink-soft">
-              이미 계정이 있나요?{" "}
-              <PartnerActionLink href={loginHref} segment={segment} action="login_open"
-                className="text-ink underline underline-offset-4">로그인</PartnerActionLink>
-            </p>
-          )}
+          <PartnerHeroAction segment={segment} entry={text.entry} sourcePath={text.sourcePath} label={text.directCta} />
         </section>
 
         <section className="border-t border-border px-4 py-5">
@@ -137,25 +97,7 @@ export default async function PartnerLanding({ segment }: { segment: Segment }) 
           </h2>
           <p className="mt-2 text-body text-ink-soft">{text.setupDescription}</p>
 
-          {user && segment === "brand" ? (
-            <PartnerOnboardingForm actorType="brand" initialRequests={brandRequests} />
-          ) : user ? (
-            <Link href={setupNext} className={setupButtonClass}>{text.setupCta}</Link>
-          ) : (
-            <>
-              <PartnerActionLink
-                href={authEntryHref("/signup", setupNext, text.entry)}
-                segment={segment}
-                action="setup_signup_open"
-                className={setupButtonClass}
-              >
-                {text.setupCta}
-              </PartnerActionLink>
-              <p className="mt-2 text-center text-meta text-ink-soft">
-                계정을 만든 뒤 기존 콘텐츠 주소를 보낼 수 있습니다.
-              </p>
-            </>
-          )}
+          <PartnerSetupAction segment={segment} entry={text.entry} sourcePath={text.sourcePath} label={text.setupCta} />
         </section>
       </article>
     </div>
