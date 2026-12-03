@@ -132,9 +132,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
 }
 
-// 공개 글은 첫 방문 때 한 번 만들어 CDN에 두고 10분마다 갱신한다 (작성자가 고치면 /api/revalidate로 즉시 갱신).
+// 공개 레시피는 CDN에 30분간 재사용한다. 작성자가 수정/삭제/공개 전환하면 기존 /api/revalidate가 즉시 무효화한다.
 // 로그인 정보를 읽지 않으므로 서버 함수가 방문마다 실행되지 않는다. 내 좋아요·저장 상태는 브라우저가 채운다.
-export const revalidate = 600
+export const revalidate = 1800
 
 export async function generateStaticParams() {
   return []
