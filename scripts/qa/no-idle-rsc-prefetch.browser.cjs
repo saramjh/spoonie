@@ -4,12 +4,13 @@ const { chromium } = require('playwright-core')
 const origin = process.env.SPOONIE_QA_URL
 if (!origin) throw new Error('SPOONIE_QA_URL is required')
 
-// Wait for the actual Next/React event handler before testing hover/touch.
-// A visible server-rendered card is not proof of client hydration.
+// Wait for React/Next's click handler before testing hover/touch.
+// A visible server-rendered card is not proof of client hydration; the old
+// onPointerEnter hydration sentinel was intentionally removed with prefetch.
 const waitForIntentHydration = (page) => page.waitForFunction(() => {
   const link = document.querySelector('a[href^="/recipes/"]')
   return !!link && Object.keys(link).some(key =>
-    key.startsWith('__reactProps') && typeof link[key].onPointerEnter === 'function'
+    key.startsWith('__reactProps') && typeof link[key].onClick === 'function'
   )
 }, null, { timeout: 20000 })
 
