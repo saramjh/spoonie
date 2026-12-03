@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "@/components/kit/NavigationLink"
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Check } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,7 @@ type ActorType = "creator" | "brand"
 type Props = {
   actorType: ActorType
   initialRequests: OnboardingStatusRequest[]
+  loadRequestsOnMount?: boolean
 }
 
 type SubmitState = "idle" | "sending" | "success" | "error"
@@ -57,7 +58,7 @@ type GtagWindow = Window & {
   ) => void
 }
 
-export default function PartnerOnboardingForm({ actorType, initialRequests }: Props) {
+export default function PartnerOnboardingForm({ actorType, initialRequests, loadRequestsOnMount = false }: Props) {
   const text = copy[actorType]
   const [state, setState] = useState<SubmitState>("idle")
   const [error, setError] = useState("")
@@ -77,6 +78,18 @@ export default function PartnerOnboardingForm({ actorType, initialRequests }: Pr
       (result?.requests || []).filter((request) => request.actorType === actorType),
     )
   }
+
+  // Previously these records were fetched in server-rendered public marketing HTML.
+  // Request them only for an authenticated brand, through the existing protected API.
+  useEffect(() => {
+    if (!loadRequestsOnMount) return
+    let active = true
+    void fetch("/api/partner-onboarding", { credentials: "same-origin", cache: "no-store" })
+      .then(async response => response.ok ? await response.json() as {requests?:OnboardingStatusRequest[]} : null)
+      .then(result => { if(active && result) setRequests((result.requests??[]).filter(request=>request.actorType===actorType)) })
+      .catch(() => { /* Retain an editable form if status fetch is unavailable. */ })
+    return () => { active = false }
+  }, [actorType, loadRequestsOnMount])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
