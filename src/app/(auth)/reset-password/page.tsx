@@ -1,10 +1,8 @@
-import { resolveAuthEntryContext } from "@/shared/lib/partner-entry"
-import ResetPasswordClient from "./reset-password-client"
+import {Suspense} from "react"
+import {AuthEntryLoading} from "../auth-entry-client"
+import EntryClient from "./entry-client"
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>
-
-export default async function Page({ searchParams }: { searchParams: SearchParams }) {
-	const query = await searchParams
-	const { next, partnerSource } = resolveAuthEntryContext(query)
-	return <ResetPasswordClient next={next} partnerSource={partnerSource} expiredLink={query.error_code === "otp_expired"} />
+// The public shell contains no user cookies, per-request query or personal data.
+export default function Page(){
+  return <Suspense fallback={<AuthEntryLoading />}><EntryClient /></Suspense>
 }
