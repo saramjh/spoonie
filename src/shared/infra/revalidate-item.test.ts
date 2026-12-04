@@ -13,6 +13,25 @@ describe("item cache invalidation transport", () => {
     expect(sent).toEqual(ids)
     expect(fetchMock.mock.calls.every(([, init]) => init?.keepalive)).toBe(true)
   })
+  it("preserves former tags of deleted items in their own bounded batch", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const ids = Array.from({ length: 11 }, (_, i) => `id-${i}`)
+    expect(await revalidateItemPages(ids, { "id-0": ["김치"], "id-10": ["된장"], "unrelated": ["다른태그"] })).toBe(true)
+    const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    expect(sent[0]).toEqual({itemIds:ids.slice(0,10),previousTagsByItem:{"id-0":["김치"]}})
+    expect(sent[1]).toEqual({itemIds:["id-10"],previousTagsByItem:{"id-10":["된장"]}})
+  })
+  it("splits a deletion with more than 30 former tags without dropping IDs or tags", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    const tags = Array.from({length:20},(_,i)=>`태그${i}`)
+    expect(await revalidateItemPages(["a","b"], {a:tags,b:tags})).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.map(([,init])=>JSON.parse(String(init?.body)))).toEqual([
+      {itemIds:["a"],previousTagsByItem:{a:tags}},{itemIds:["b"],previousTagsByItem:{b:tags}},
+    ])
+  })
   it("retries one transient server failure without losing a public cache invalidation", async () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))

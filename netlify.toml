@@ -23,6 +23,12 @@
   pattern = "^/profile/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/?$"
   cache = "manual"
 
+# Reject only known malformed backslash-encoded public detail/topic URLs before Next.js.
+# Normal routes and UI query parameters are outside this Edge Function pattern.
+[[edge_functions]]
+  function = "public-route-guard"
+  pattern = "^/(?:topics|recipes|posts)/[^/]*%(?:25)?5[cC][^/]*/?$"
+
 # Encoded legacy creator link: Netlify route matching uses encoded URL paths.
 [[redirects]]
   from = "/partners/creators%EC%97%90%EC%84%9C"

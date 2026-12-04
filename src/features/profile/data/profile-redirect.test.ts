@@ -20,7 +20,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks() })
 describe("UUID profile CDN redirect", () => {
 	it("matches only exact UUID profile paths in the deployed configuration", () => {
 		const toml = readFileSync("netlify.toml", "utf8")
-		const declaration = toml.split("[[edge_functions]]")[1].split("[[headers]]")[0]
+		const declaration = toml.split("[[edge_functions]]").find(block => block.includes('function = "profile-redirect"'))!
 		const pattern = new RegExp(JSON.parse(declaration.match(/pattern = (".*")/)![1]))
 		expect(declaration).toContain('cache = "manual"')
 		expect(declaration).toContain('function = "profile-redirect"')

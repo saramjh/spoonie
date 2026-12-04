@@ -1,3 +1,5 @@
+import { isSearchIndexableTopic, isTopicContributingRecipeed } from "@/features/discovery/domain/search-exposure"
+
 export type TopicRow = {
 	id: string
 	user_id: string
@@ -27,4 +29,18 @@ export function topicItemTitle(item: TopicRow): string {
 export function topicAuthorName(item: TopicRow): string {
   const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
   return profile?.display_name || profile?.username || "사용자"
+}
+
+/** The source is already ordered by created_at DESC, id DESC. */
+export function summarizeTopic(tag: string, items: TopicRow[]) {
+  const recipes = items.filter(item => item.item_type === "recipe")
+  const posts = items.filter(item => item.item_type === "post")
+  const assets = items.filter(item => item.item_type === "recipe" || isTopicContributingRecipeed(item))
+  return {
+    totalRecipes: recipes.length,
+    totalPosts: posts.length,
+    initialRecipes: recipes.slice(0, PAGE_SIZE),
+    initialPosts: posts.slice(0, PAGE_SIZE),
+    indexable: isSearchIndexableTopic({ tag, searchAssetCount: assets.length, distinctAuthorCount: new Set(assets.map(item => item.user_id)).size }),
+  }
 }

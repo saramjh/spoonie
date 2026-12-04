@@ -1,43 +1,20 @@
 import { cache, Suspense } from "react"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { createSupabasePublicClient } from "@/shared/infra/supabase-public"
-import { fetchAllPublicDiscoveryItems, type PublicDiscoveryItem } from "@/features/discovery/data/public-assets"
-import { isSearchIndexableTopic, isTopicContributingRecipeed } from "@/features/discovery/domain/search-exposure"
-import { normalizeTopicTag, topicHref } from "@/shared/lib/topics"
+import { fetchPublicTopicItems } from "@/features/discovery/data/public-assets"
+import { isValidPublicTopicTag, normalizeTopicTag, topicHref } from "@/shared/lib/topics"
 import { serializeJsonLd } from "@/shared/lib/json-ld"
 import { TopicBrowser, TopicRows } from "./topic-browser"
-import { PAGE_SIZE, topicItemTitle, type TopicRow } from "./topic-model"
+import { PAGE_SIZE, summarizeTopic, topicItemTitle } from "./topic-model"
 
 function routeTag(value: string): string {
   try { return normalizeTopicTag(decodeURIComponent(value)) }
   catch { return normalizeTopicTag(value) }
 }
 
-const loadTopicAssets = cache(async (tag: string): Promise<PublicDiscoveryItem[]> => {
-  if (!tag) return []
-  return fetchAllPublicDiscoveryItems({ tag })
-})
-
-const loadTopicPage = cache(async (tag: string, kind: "recipe" | "post") => {
-  if (!tag) return [] as TopicRow[]
-  const { data, error } = await createSupabasePublicClient()
-    .from("items")
-    .select("id, user_id, item_type, title, description, content, image_urls, thumbnail_index, servings, cooking_time_minutes, tags, cited_recipe_ids, created_at, profiles!user_id(public_id, display_name, username)")
-    .eq("is_public", true)
-    .eq("item_type", kind)
-    .contains("tags", [tag])
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .range(0, PAGE_SIZE - 1)
-  if (error) throw error
-  return (data ?? []) as unknown as TopicRow[]
-})
-
-function topicSearchSignals(tag: string, items: PublicDiscoveryItem[]) {
-  const assets = items.filter(item => item.item_type === "recipe" || isTopicContributingRecipeed(item))
-  return {tag, searchAssetCount: assets.length, distinctAuthorCount: new Set(assets.map(item => item.user_id)).size}
-}
+// One public snapshot per render: metadata and HTML share counts and both
+// first pages, instead of repeating independent queries for the same tag.
+const loadTopic = cache(async (tag: string) => summarizeTopic(tag, await fetchPublicTopicItems(tag)))
 
 // The canonical public page must not read request searchParams/cookies/headers.
 // Query-only tab and paging state belongs in TopicBrowser, keeping ISR cacheable.
@@ -50,12 +27,9 @@ type TopicProps = { params: Promise<{tag: string}> }
 export async function generateMetadata({params}: TopicProps): Promise<Metadata> {
   const {tag: rawTag} = await params
   const tag = routeTag(rawTag)
-  if (!tag) return {title:"주제 - Spoonie", robots:{index:false,follow:true}}
+  if (!isValidPublicTopicTag(tag)) return {title:"주제 - Spoonie", robots:{index:false,follow:true}}
   try {
-    const items = await loadTopicAssets(tag)
-    const recipes = items.filter(item => item.item_type === "recipe").length
-    const posts = items.length - recipes
-    const indexable = isSearchIndexableTopic(topicSearchSignals(tag, items))
+    const { totalRecipes: recipes, totalPosts: posts, indexable } = await loadTopic(tag)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://spoonie.kr"
     return {
       title: `${tag} 요리·레시피 이야기 - Spoonie`,
@@ -70,13 +44,9 @@ export async function generateMetadata({params}: TopicProps): Promise<Metadata> 
 export default async function TopicPage({params}: TopicProps) {
   const {tag: rawTag} = await params
   const tag = routeTag(rawTag)
-  if (!tag) notFound()
-  const [allItems, initialRecipes, initialPosts] = await Promise.all([
-    loadTopicAssets(tag), loadTopicPage(tag,"recipe"),loadTopicPage(tag,"post")
-  ])
-  if (!allItems.length) notFound()
-  const totalRecipes = allItems.filter(item => item.item_type === "recipe").length
-  const totalPosts = allItems.length - totalRecipes
+  if (!isValidPublicTopicTag(tag)) notFound()
+  const { totalRecipes, totalPosts, initialRecipes, initialPosts } = await loadTopic(tag)
+  if (totalRecipes + totalPosts === 0) notFound()
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://spoonie.kr"
   const schema = {
     "@context":"https://schema.org","@type":"CollectionPage",
