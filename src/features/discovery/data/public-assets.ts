@@ -22,16 +22,24 @@ export type PublicDiscoveryItem = {
 const PAGE_SIZE = 500
 const COLUMNS = "id, user_id, item_type, created_at, updated_at, title, description, content, image_urls, thumbnail_index, cover_focal, tags, cited_recipe_ids, servings, cooking_time_minutes"
 
-export async function fetchAllPublicDiscoveryItems(
-	filters: { itemType?: "recipe" | "post"; tag?: string; userId?: string } = {},
-	supabase: SupabaseClient = createSupabasePublicClient()
-): Promise<PublicDiscoveryItem[]> {
-	const rows: PublicDiscoveryItem[] = []
+type PublicDiscoveryFilters = { itemType?: "recipe" | "post"; tag?: string; userId?: string }
+
+// Reuse the inventory projection for topic SEO and add only the author fields
+// that were previously queried again for the initial recipe/post lists.
+export type PublicTopicItem = PublicDiscoveryItem & {
+	servings: number | null
+	cooking_time_minutes: number | null
+	profiles: { public_id: string | null; display_name: string | null; username: string | null } | { public_id: string | null; display_name: string | null; username: string | null }[] | null
+}
+
+async function fetchPublicRows<T>(filters: PublicDiscoveryFilters, supabase: SupabaseClient, columns: string, exactCount = false): Promise<T[]> {
+	const rows: T[] = []
 	let from = 0
+	let total: number | null = null
 	while (true) {
 		let query = supabase
 			.from("items")
-			.select(COLUMNS)
+			.select(columns, exactCount && from === 0 ? { count: "exact" } : undefined)
 			.eq("is_public", true)
 			.order("created_at", { ascending: false })
 			.order("id", { ascending: false })
@@ -41,13 +49,26 @@ export async function fetchAllPublicDiscoveryItems(
 		if (filters.tag) query = query.contains("tags", [filters.tag])
 		if (filters.userId) query = query.eq("user_id", filters.userId)
 
-		const { data, error } = await query
+		const { data, error, count } = await query
 		if (error) throw error
-		const batch = (data ?? []) as unknown as PublicDiscoveryItem[]
+		if (exactCount && from === 0 && typeof count === "number") total = count
+		const batch = (data ?? []) as unknown as T[]
 		if (!batch.length) break
 		rows.push(...batch)
-		// DB의 응답 상한이 PAGE_SIZE보다 작아도 다음 행부터 계속 읽는다.
+		// Respect actual response size, including a database cap below PAGE_SIZE.
 		from += batch.length
+		if (total !== null && from >= total) break
 	}
 	return rows
+}
+
+export function fetchAllPublicDiscoveryItems(
+	filters: PublicDiscoveryFilters = {},
+	supabase: SupabaseClient = createSupabasePublicClient()
+): Promise<PublicDiscoveryItem[]> {
+	return fetchPublicRows<PublicDiscoveryItem>(filters, supabase, COLUMNS)
+}
+
+export function fetchPublicTopicItems(tag: string, supabase: SupabaseClient = createSupabasePublicClient()): Promise<PublicTopicItem[]> {
+	return fetchPublicRows<PublicTopicItem>({ tag }, supabase, `${COLUMNS}, profiles!user_id(public_id, display_name, username)`, true)
 }

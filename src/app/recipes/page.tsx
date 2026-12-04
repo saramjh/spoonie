@@ -156,6 +156,7 @@ function RecipesPageContent() {
 
 
 		// 1. 모든 목록·상세 캐시에서 바로 뺀다. 실패하면 rollback이 목록을 다시 받는다
+		const previousTagsByItem = Object.fromEntries(recipes.filter(recipe => selectedRecipes.includes(recipe.id)).map(recipe => [recipe.id, recipe.tags ?? []]))
 		const rollback = await cacheManager.deleteItems(selectedRecipes)
 
 		try {
@@ -167,7 +168,7 @@ function RecipesPageContent() {
 			const { error } = await deleteItemsByIds(supabase, selectedRecipes)
 
 			if (error) throw error
-			void revalidateItemPages(selectedRecipes) // 지운 레시피의 미리 만든 페이지를 바로 내린다
+			void revalidateItemPages(selectedRecipes, previousTagsByItem) // 상세와 삭제 전 토픽 캐시를 바로 무효화한다
 			removeItemImages(imageUrls) // 지운 레시피의 사진 파일도 지운다
 
 

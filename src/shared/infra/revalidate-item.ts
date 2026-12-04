@@ -29,11 +29,26 @@ export function revalidateMyProfilePage() {
   void requestRevalidation({ profile: true })
 }
 
-export async function revalidateItemPages(ids: string[]): Promise<boolean> {
+export async function revalidateItemPages(ids: string[], previousTagsByItem: Readonly<Record<string, readonly string[]>> = {}): Promise<boolean> {
   const unique = [...new Set(ids.filter(Boolean))]
   const results: boolean[] = []
-  for (let start = 0; start < unique.length; start += 10) {
-    results.push(await requestRevalidation({ itemIds: unique.slice(start, start + 10) }))
+  let itemIds: string[] = []
+  let previous: Record<string, readonly string[]> = {}
+  let tagBudget = 0
+  async function flush() {
+    if (!itemIds.length) return
+    results.push(await requestRevalidation({ itemIds, ...(Object.keys(previous).length ? { previousTagsByItem: previous } : {}) }))
+    itemIds = []
+    previous = {}
+    tagBudget = 0
   }
+  for (const id of unique) {
+    const tags = [...new Set(previousTagsByItem[id] ?? [])].filter(tag => tag.length <= 80).slice(0, 30)
+    if (itemIds.length === 10 || tagBudget + tags.length > 30) await flush()
+    itemIds.push(id)
+    if (tags.length) previous[id] = tags
+    tagBudget += tags.length
+  }
+  await flush()
   return results.every(Boolean)
 }

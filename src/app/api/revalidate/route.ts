@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { createSupabaseRouteHandlerClient } from "@/shared/infra/supabase-server"
-import { normalizeTags } from "@/shared/lib/topics"
+import { isValidPublicTopicTag, normalizeTags } from "@/shared/lib/topics"
 import { revalidateDiscoveryBatch, revalidateProfilePaths } from "@/features/discovery/data/revalidate-discovery"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -19,9 +19,16 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: "invalid item" }, { status: 400 })
 	}
 	const itemIds = [...new Set(rawIds as string[])]
-	const previousTags = Array.isArray(body?.previousTags)
-		? normalizeTags(body.previousTags.filter((tag: unknown): tag is string => typeof tag === "string" && tag.length <= 80)).slice(0, 30)
+	const validPreviousTags = (value: unknown): string[] => Array.isArray(value)
+		? normalizeTags(value.filter((tag: unknown): tag is string => typeof tag === "string" && tag.length <= 80)).filter(isValidPublicTopicTag).slice(0, 30)
 		: []
+	const previousTags = validPreviousTags(body?.previousTags)
+	const previousTagsByItem = batch && body?.previousTagsByItem && typeof body.previousTagsByItem === "object" && !Array.isArray(body.previousTagsByItem)
+		? body.previousTagsByItem as Record<string, unknown> : {}
+
+	if (batch && itemIds.reduce((count, id) => count + validPreviousTags(previousTagsByItem[id]).length, 0) > 30) {
+		return NextResponse.json({ error: "too many previous tags" }, { status: 400 })
+	}
 
 	const supabase = await createSupabaseRouteHandlerClient()
 	const {
@@ -47,7 +54,7 @@ export async function POST(request: Request) {
     itemId: id,
     itemType: byId.get(id)?.item_type === "recipe" || byId.get(id)?.item_type === "post"
       ? byId.get(id)!.item_type as "recipe" | "post" : undefined,
-    tags: normalizeTags([...(byId.get(id)?.tags ?? []), ...(!batch ? previousTags : [])]).slice(0, 40),
+    tags: normalizeTags([...(byId.get(id)?.tags ?? []), ...(batch ? validPreviousTags(previousTagsByItem[id]) : previousTags)]).slice(0, 40),
   }))
 	revalidateDiscoveryBatch({ items: affected, profileIds })
 	return NextResponse.json({ revalidated: true, topics: new Set(affected.flatMap(item => item.tags)).size })

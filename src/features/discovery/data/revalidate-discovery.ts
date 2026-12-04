@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache"
-import { normalizeTags, topicHref } from "@/shared/lib/topics"
+import { isValidPublicTopicTag, normalizeTags, topicHref } from "@/shared/lib/topics"
 
 type ContentType = "recipe" | "post"
 
@@ -30,7 +30,7 @@ export function revalidateDiscoveryBatch(args: {
     // When a deleted item's type is unknown, retain both old invalidations.
     if (itemType !== "post") paths.add(`/recipes/${itemId}`)
     if (itemType !== "recipe") paths.add(`/posts/${itemId}`)
-    for (const tag of normalizeTags(tags).slice(0, 40)) paths.add(topicHref(tag))
+    for (const tag of normalizeTags(tags).filter(isValidPublicTopicTag).slice(0, 40)) paths.add(topicHref(tag))
   }
   // /recipes is a static client-side RecipeBook; it does not contain cached items.
   for (const route of ["/", "/search"]) paths.add(route)
