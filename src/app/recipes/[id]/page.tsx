@@ -15,6 +15,12 @@ interface Props {
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params;
+  // 존재하지 않는 ID로 온 크롤러 URL은 PostgREST에 보내지 않는다.
+  if (!UUID.test(params.id)) return {
+    title: '레시피 - Spoonie',
+    description: '맛있는 레시피를 공유하는 Spoonie입니다.',
+    robots: { index: false, follow: true },
+  }
   try {
     const supabase = createSupabasePublicClient()
     

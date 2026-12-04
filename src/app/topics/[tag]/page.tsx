@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { createSupabasePublicClient } from "@/shared/infra/supabase-public"
 import { fetchAllPublicDiscoveryItems, type PublicDiscoveryItem } from "@/features/discovery/data/public-assets"
 import { isSearchIndexableTopic, isTopicContributingRecipeed } from "@/features/discovery/domain/search-exposure"
-import { normalizeTopicTag, topicHref } from "@/shared/lib/topics"
+import { isValidPublicTopicTag, normalizeTopicTag, topicHref } from "@/shared/lib/topics"
 import { serializeJsonLd } from "@/shared/lib/json-ld"
 import { TopicBrowser, TopicRows } from "./topic-browser"
 import { PAGE_SIZE, topicItemTitle, type TopicRow } from "./topic-model"
@@ -50,7 +50,7 @@ type TopicProps = { params: Promise<{tag: string}> }
 export async function generateMetadata({params}: TopicProps): Promise<Metadata> {
   const {tag: rawTag} = await params
   const tag = routeTag(rawTag)
-  if (!tag) return {title:"주제 - Spoonie", robots:{index:false,follow:true}}
+  if (!isValidPublicTopicTag(tag)) return {title:"주제 - Spoonie", robots:{index:false,follow:true}}
   try {
     const items = await loadTopicAssets(tag)
     const recipes = items.filter(item => item.item_type === "recipe").length
@@ -70,7 +70,7 @@ export async function generateMetadata({params}: TopicProps): Promise<Metadata> 
 export default async function TopicPage({params}: TopicProps) {
   const {tag: rawTag} = await params
   const tag = routeTag(rawTag)
-  if (!tag) notFound()
+  if (!isValidPublicTopicTag(tag)) notFound()
   const [allItems, initialRecipes, initialPosts] = await Promise.all([
     loadTopicAssets(tag), loadTopicPage(tag,"recipe"),loadTopicPage(tag,"post")
   ])
