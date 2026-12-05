@@ -74,7 +74,12 @@ function ineligibleReason(response) {
   if (!/\bpublic\b/i.test(cc) && !/\bs-maxage=\d+/i.test(cc)) return "not-public";
   if (h.has("set-cookie") || h.has("x-middleware-set-cookie")) return "cookie";
   if (h.has("content-encoding") && h.get("content-encoding") !== "identity") return "encoding";
-  if (!(h.get("vary") || "").split(",").every(v => !v.trim() || /^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|accept-encoding)$/i.test(v.trim()))) return "vary";
+  // The adapter's inner Vary can include Next-Url even when the public
+  // response moves it into Netlify-Vary. Every Next-* / X-Next* request is
+  // already rejected at canonicalTag; never allow arbitrary or cookie variants.
+  const varyNames = (h.get("vary") || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+  const unexpected = varyNames.filter(v => !/^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|next-url|x-nextjs-data|x-next-debug-logging|accept-encoding)$/.test(v));
+  if (unexpected.length) return "vary:" + unexpected.map(v => /^[a-z0-9-]{1,64}$/.test(v) ? v : "other").join("|").slice(0,128);
   return null;
 }
 
