@@ -1,4 +1,5 @@
 import { cache, Suspense } from "react"
+import { publicTopicFingerprint, TOPIC_CACHE_MARKER } from "@/shared/lib/public-topic-cache.mjs"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { fetchPublicTopicItems } from "@/features/discovery/data/public-assets"
@@ -14,7 +15,10 @@ function routeTag(value: string): string {
 
 // One public snapshot per render: metadata and HTML share counts and both
 // first pages, instead of repeating independent queries for the same tag.
-const loadTopic = cache(async (tag: string) => summarizeTopic(tag, await fetchPublicTopicItems(tag)))
+const loadTopic = cache(async (tag: string) => {
+  const rows = await fetchPublicTopicItems(tag)
+  return { ...summarizeTopic(tag, rows), fingerprint: await publicTopicFingerprint(rows) }
+})
 
 // The canonical public page must not read request searchParams/cookies/headers.
 // Query-only tab and paging state belongs in TopicBrowser, keeping ISR cacheable.
@@ -29,13 +33,14 @@ export async function generateMetadata({params}: TopicProps): Promise<Metadata> 
   const tag = routeTag(rawTag)
   if (!isValidPublicTopicTag(tag)) return {title:"주제 - Spoonie", robots:{index:false,follow:true}}
   try {
-    const { totalRecipes: recipes, totalPosts: posts, indexable } = await loadTopic(tag)
+    const { totalRecipes: recipes, totalPosts: posts, indexable, fingerprint } = await loadTopic(tag)
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://spoonie.kr"
     return {
       title: `${tag} 요리·레시피 이야기 - Spoonie`,
       description: `${tag}에 관한 공개 레시피 ${recipes}개와 레시피드 ${posts}개를 함께 봅니다. 요리법과 실제 음식·주방 경험을 한 주제에서 연결합니다.`,
       alternates: {canonical: `${baseUrl}${topicHref(tag)}`},
       robots: indexable ? {index:true,follow:true,googleBot:{"max-image-preview":"large","max-snippet":-1}} : {index:false,follow:true},
+      ...(fingerprint ? { other: { [TOPIC_CACHE_MARKER]: fingerprint } } : {}),
       openGraph: {title:`${tag} - Spoonie`,description:`${tag} 공개 요리·레시피 모음`,type:"website",siteName:"Spoonie"}
     }
   } catch { return {title:`${tag} - Spoonie`,robots:{index:false,follow:true}} }
