@@ -83,7 +83,7 @@ describe("verified anonymous public topic HTML cache", () => {
   it("never enters the cache for cookie/auth/RSC/query/conditional/range requests", async () => {
     for (const request of [
       get({ cookie: "sb=private" }),get({authorization:"Bearer user"}),get({RSC:"1"}),
-      get({"Next-Router-State-Tree":"[]"}),get({"Next-Url":"/search"}),get({"x-nextjs-data":"1"}),get({"X-NF-Inject":"1"}),get({"X-NF-Inject":""}),get({accept:"text/x-component"}),
+      get({"Next-Router-State-Tree":"[]"}),get({"Next-Url":"/search"}),get({"x-nextjs-data":"1"}),get({accept:"text/x-component"}),
       get({range:"bytes=0-10"}),get({"if-none-match":"a"}),get({"sec-fetch-dest":"script"}),
       get({},"?page=2"),get({},"?tab=post"),new Request(url,{method:"HEAD"}),
       new Request("https://spoonie.kr/topics/x%5C"),new Request("https://spoonie.kr/topics/x%2Cy")
@@ -119,9 +119,20 @@ describe("verified anonymous public topic HTML cache", () => {
     const adapter = await edge(new Request(req.url.replace("64","66")), context(await html(rows,{vary:"RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url, X-Nextjs-Data, X-Next-Debug-Logging, X-NF-Inject, Accept-Encoding"})))
     expect(adapter?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
     expect(adapter?.headers.get("vary")).toContain("X-NF-Inject")
-    const injected = await edge(new Request(req.url.replace("64","66"),{headers:{"X-NF-Inject":"1"}}), context(await html()))
-    expect(injected?.headers.get("x-spoonie-topic-probe")).toBe("request-ineligible")
-    expect(injected?.headers.get("x-spoonie-topic-cache")).toBeNull()
+    const injectedReq = new Request(req.url.replace("64","66"),{headers:{"X-NF-Inject":"1"}})
+    const injected = await edge(injectedReq, context(await html(rows,{vary:"X-NF-Inject"})))
+    expect(injected?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
+    fetchMock.mockImplementation(async () => data(rows))
+    const repeated = context(await html())
+    expect((await edge(injectedReq, repeated))?.headers.get("x-spoonie-topic-cache")).toBe("hit-verified")
+    expect(repeated.next).not.toHaveBeenCalled()
+    for (const variant of ["", "2"]) {
+      const different = context(await html(rows,{vary:"X-NF-Inject"}))
+      expect((await edge(new Request(injectedReq.url,{headers:{"X-NF-Inject":variant}}),different))?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
+      expect(different.next).toHaveBeenCalledOnce()
+    }
+    const excessive = await edge(new Request(injectedReq.url,{headers:{"X-NF-Inject":"a".repeat(513)}}),context(await html()))
+    expect(excessive?.headers.get("x-spoonie-topic-probe")).toBe("inject-limit")
     const unknown = await edge(new Request(req.url.replace("64","67")), context(await html(rows,{vary:"Accept-Encoding, Cookie, Accept-Language"})))
     expect(unknown?.headers.get("x-spoonie-topic-probe")).toBe("miss:vary:cookie|accept-language")
     const bypass = await edge(new Request(req.url,{headers:{RSC:"1"}}), context(await html()))
