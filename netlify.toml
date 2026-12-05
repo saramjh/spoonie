@@ -29,6 +29,12 @@
   function = "public-route-guard"
   pattern = "^/(?:topics|recipes|posts)/[^/]*%(?:25)?5[cC][^/]*/?$"
 
+# Anonymous canonical topic documents only; every cache hit must pass a fresh
+# public snapshot fingerprint check. No automatic Edge response caching.
+[[edge_functions]]
+  function = "public-topic-html-cache"
+  pattern = "^/topics/[^/]+/?$"
+
 # Encoded legacy creator link: Netlify route matching uses encoded URL paths.
 [[redirects]]
   from = "/partners/creators%EC%97%90%EC%84%9C"

@@ -1,3 +1,4 @@
+import { PUBLIC_DISCOVERY_COLUMNS, PUBLIC_TOPIC_COLUMNS } from "@/shared/lib/public-topic-cache.mjs"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { createSupabasePublicClient } from "@/shared/infra/supabase-public"
 
@@ -20,7 +21,6 @@ export type PublicDiscoveryItem = {
 }
 
 const PAGE_SIZE = 500
-const COLUMNS = "id, user_id, item_type, created_at, updated_at, title, description, content, image_urls, thumbnail_index, cover_focal, tags, cited_recipe_ids, servings, cooking_time_minutes"
 
 type PublicDiscoveryFilters = { itemType?: "recipe" | "post"; tag?: string; userId?: string }
 
@@ -66,9 +66,9 @@ export function fetchAllPublicDiscoveryItems(
 	filters: PublicDiscoveryFilters = {},
 	supabase: SupabaseClient = createSupabasePublicClient()
 ): Promise<PublicDiscoveryItem[]> {
-	return fetchPublicRows<PublicDiscoveryItem>(filters, supabase, COLUMNS)
+	return fetchPublicRows<PublicDiscoveryItem>(filters, supabase, PUBLIC_DISCOVERY_COLUMNS)
 }
 
 export function fetchPublicTopicItems(tag: string, supabase: SupabaseClient = createSupabasePublicClient()): Promise<PublicTopicItem[]> {
-	return fetchPublicRows<PublicTopicItem>({ tag }, supabase, `${COLUMNS}, profiles!user_id(public_id, display_name, username)`, true)
+	return fetchPublicRows<PublicTopicItem>({ tag }, supabase, PUBLIC_TOPIC_COLUMNS, true)
 }
