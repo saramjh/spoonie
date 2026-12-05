@@ -10,7 +10,7 @@ function canonicalTag(request) {
   if (request.method !== "GET" || url.search || url.protocol !== "https:") return null;
   const h = request.headers;
   for (const key of h.keys()) {
-    if (/^(cookie$|authorization$|range$|if-|rsc$|next-|x-next|x-middleware|purpose$|sec-purpose$)/i.test(key)) return null;
+    if (/^(cookie$|authorization$|range$|if-|rsc$|next-|x-next|x-middleware|x-nf-inject$|purpose$|sec-purpose$)/i.test(key)) return null;
   }
   const accept = h.get("accept");
   if (accept && !accept.includes("text/html") && !accept.includes("*/*")) return null;
@@ -76,9 +76,11 @@ function ineligibleReason(response) {
   if (h.has("content-encoding") && h.get("content-encoding") !== "identity") return "encoding";
   // The adapter's inner Vary can include Next-Url even when the public
   // response moves it into Netlify-Vary. Every Next-* / X-Next* request is
-  // already rejected at canonicalTag; never allow arbitrary or cookie variants.
+  // already rejected at canonicalTag. Netlify adds X-NF-Inject to the inner
+  // Vary (verified on real preview); accept only its absent request variant.
+  // Unknown/cookie variants stay out.
   const varyNames = (h.get("vary") || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
-  const unexpected = varyNames.filter(v => !/^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|next-url|x-nextjs-data|x-next-debug-logging|accept-encoding)$/.test(v));
+  const unexpected = varyNames.filter(v => !/^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|next-url|x-nextjs-data|x-next-debug-logging|x-nf-inject|accept-encoding)$/.test(v));
   if (unexpected.length) return "vary:" + unexpected.map(v => /^[a-z0-9-]{1,64}$/.test(v) ? v : "other").join("|").slice(0,128);
   return null;
 }

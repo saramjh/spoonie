@@ -83,7 +83,7 @@ describe("verified anonymous public topic HTML cache", () => {
   it("never enters the cache for cookie/auth/RSC/query/conditional/range requests", async () => {
     for (const request of [
       get({ cookie: "sb=private" }),get({authorization:"Bearer user"}),get({RSC:"1"}),
-      get({"Next-Router-State-Tree":"[]"}),get({"Next-Url":"/search"}),get({"x-nextjs-data":"1"}),get({accept:"text/x-component"}),
+      get({"Next-Router-State-Tree":"[]"}),get({"Next-Url":"/search"}),get({"x-nextjs-data":"1"}),get({"X-NF-Inject":"1"}),get({"X-NF-Inject":""}),get({accept:"text/x-component"}),
       get({range:"bytes=0-10"}),get({"if-none-match":"a"}),get({"sec-fetch-dest":"script"}),
       get({},"?page=2"),get({},"?tab=post"),new Request(url,{method:"HEAD"}),
       new Request("https://spoonie.kr/topics/x%5C"),new Request("https://spoonie.kr/topics/x%2Cy")
@@ -116,8 +116,12 @@ describe("verified anonymous public topic HTML cache", () => {
     const result = await edge(req,c)
     expect(result?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
     expect(result?.headers.get("cache-control")).toContain("s-maxage=600")
-    const adapter = await edge(new Request(req.url.replace("64","66")), context(await html(rows,{vary:"RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url, X-Nextjs-Data, X-Next-Debug-Logging, Accept-Encoding"})))
+    const adapter = await edge(new Request(req.url.replace("64","66")), context(await html(rows,{vary:"RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url, X-Nextjs-Data, X-Next-Debug-Logging, X-NF-Inject, Accept-Encoding"})))
     expect(adapter?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
+    expect(adapter?.headers.get("vary")).toContain("X-NF-Inject")
+    const injected = await edge(new Request(req.url.replace("64","66"),{headers:{"X-NF-Inject":"1"}}), context(await html()))
+    expect(injected?.headers.get("x-spoonie-topic-probe")).toBe("request-ineligible")
+    expect(injected?.headers.get("x-spoonie-topic-cache")).toBeNull()
     const unknown = await edge(new Request(req.url.replace("64","67")), context(await html(rows,{vary:"Accept-Encoding, Cookie, Accept-Language"})))
     expect(unknown?.headers.get("x-spoonie-topic-probe")).toBe("miss:vary:cookie|accept-language")
     const bypass = await edge(new Request(req.url,{headers:{RSC:"1"}}), context(await html()))
