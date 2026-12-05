@@ -3,7 +3,7 @@ import { Metadata } from 'next'
 import { createSupabasePublicClient } from '@/shared/infra/supabase-public'
 import { notFound } from 'next/navigation'
 import { formatCookingTime } from '@/features/recipe/domain/recipe-amount'
-import { fetchItemDetail, ItemNotFoundError } from '@/features/feed/data/item-detail'
+import { loadPublicItemDetail } from '@/features/feed/data/public-item-detail'
 import { fetchItemPoll } from '@/features/recipe/domain/item-poll'
 import RecipeDetailClient from './RecipeDetailClient'
 import RecipeSchema from '@/components/ai-search-optimization/RecipeSchema'
@@ -22,28 +22,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     robots: { index: false, follow: true },
   }
   try {
-    const supabase = createSupabasePublicClient()
-    
-    const { data: recipe, error } = await supabase
-      .from('items')
-      .select(`
-        title, 
-        description, 
-        image_urls, 
-        thumbnail_index,
-        created_at,
-        tags,
-        cooking_time_minutes,
-        servings,
-        profiles!user_id(display_name, username),
-        ingredients(name, order_index)
-      `)
-      .eq('id', params.id)
-      .eq('item_type', 'recipe')
-      .eq('is_public', true)
-      .single()
+    const recipe = await loadPublicItemDetail(params.id)
 
-    if (error || !recipe) {
+    if (!recipe || recipe.item_type !== "recipe") {
       return { 
         title: '레시피 - Spoonie',
         description: '맛있는 레시피를 공유하는 Spoonie입니다.',
@@ -51,14 +32,14 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       }
     }
 
-    const profileData = Array.isArray(recipe.profiles) ? recipe.profiles[0] : recipe.profiles
+    const profileData = recipe.author
     const authorName = profileData?.display_name || profileData?.username || '익명'
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://spoonie.kr'
     // 공유 이미지: 작성자가 고른 대표 사진. 사진이 없으면 1200×630 기본 이미지
     const coverUrl = recipe.image_urls?.[recipe.thumbnail_index ?? 0] || recipe.image_urls?.[0]
     const imageUrl = coverUrl || `${baseUrl}/og-default.png`
     // 검색 결과 설명: 작성자의 소개 다음에 인분·조리 시간·재료 (레시피라는 정보가 한 줄에 보이게)
-    const ingredientNames = [...(recipe.ingredients || [])].sort((a, b) => a.order_index - b.order_index).map((i) => i.name)
+    const ingredientNames = [...(recipe.ingredients || [])].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0)).map((i) => i.name)
     const cookingTime = formatCookingTime(recipe.cooking_time_minutes)
     const facts = [
       recipe.servings ? `${recipe.servings}인분` : null,
@@ -148,21 +129,11 @@ export async function generateStaticParams() {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// 공개 데이터만 조회한다. 비공개 글이나 없는 글이면 null → 브라우저가 로그인 세션으로 다시 조회한다 (작성자는 자기 비공개 글을 본다)
-async function loadInitialItem(itemId: string) {
-  try {
-    return await fetchItemDetail(createSupabasePublicClient(), itemId, { withViewer: false })
-  } catch (error) {
-    if (!(error instanceof ItemNotFoundError)) console.error("Initial item load error:", error)
-    return null
-  }
-}
-
 export default async function RecipeDetailPage(props: Props) {
   const params = await props.params;
   if (!UUID.test(params.id)) notFound()
-  const initialItem = await loadInitialItem(params.id)
-  const initialPoll = initialItem?.is_public
+  const initialItem = await loadPublicItemDetail(params.id)
+  const initialPoll = initialItem?.item_type === "recipe"
     ? await fetchItemPoll(createSupabasePublicClient(), params.id).catch(() => null)
     : null
 
@@ -174,7 +145,7 @@ export default async function RecipeDetailPage(props: Props) {
   return (
     <>
       <BreadcrumbSchema items={breadcrumbs} />
-      {initialItem && <RecipeSchema item={initialItem} baseUrl={baseUrl} />}
+      {initialItem?.item_type === "recipe" && <RecipeSchema item={initialItem} baseUrl={baseUrl} />}
       <RecipeDetailClient params={params} initialItem={initialItem} initialPoll={initialPoll} />
     </>
   )

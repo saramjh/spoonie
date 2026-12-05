@@ -60,6 +60,15 @@ describe("detail fetch uses count-only RLS reads instead of duplicate list paylo
     expect(calls.some(call => call.table === "bookmarks")).toBe(false)
   })
 
+  it("filters anonymous public snapshots explicitly without restricting signed-in detail access", async () => {
+    const guest = fakeDetailDb(null)
+    await fetchItemDetail(guest.db, itemId, { withViewer: false, publicOnly: true })
+    expect(guest.calls.find(call => call.table === "items")?.filters).toEqual([["id", itemId], ["is_public", true]])
+    const viewer = fakeDetailDb("viewer-a")
+    await fetchItemDetail(viewer.db, itemId)
+    expect(viewer.calls.find(call => call.table === "items")?.filters).toEqual([["id", itemId]])
+  })
+
   it("reads only current viewer like and bookmark records in parallel", async () => {
     const { db, calls } = fakeDetailDb("viewer-a")
     const item = await fetchItemDetail(db, itemId)

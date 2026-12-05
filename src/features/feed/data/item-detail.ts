@@ -15,7 +15,7 @@ export class ItemNotFoundError extends Error {
 }
 
 // withViewer=false: 로그인 사용자 기준 값(내 좋아요)을 계산하지 않는다. 미리 만드는 공개 페이지용.
-export async function fetchItemDetail(supabase: SupabaseClient, itemId: string, { withViewer = true }: { withViewer?: boolean } = {}): Promise<ItemDetail> {
+export async function fetchItemDetail(supabase: SupabaseClient, itemId: string, { withViewer = true, publicOnly = false }: { withViewer?: boolean; publicOnly?: boolean } = {}): Promise<ItemDetail> {
 
 
 	if (!itemId) {
@@ -26,6 +26,12 @@ export async function fetchItemDetail(supabase: SupabaseClient, itemId: string, 
 	try {
 		// 서로 의존하지 않는 조회를 한 번에 병렬로 보낸다 (DB 왕복을 1회로 줄임).
 		// 재료/조리법은 게시물이면 빈 결과가 돌아오므로 종류와 무관하게 함께 조회한다.
+		let itemQuery = supabase.from("items").select(`
+			*,
+			cited_recipe_ids,
+			author:profiles!user_id(public_id, display_name, avatar_url, username, entity_type)
+		`).eq("id", itemId)
+		if (publicOnly) itemQuery = itemQuery.eq("is_public", true)
 		const [
 			{ data: { user } },
 			{ data: itemData, error: itemError },
@@ -35,15 +41,7 @@ export async function fetchItemDetail(supabase: SupabaseClient, itemId: string, 
 			{ count: commentsCount, error: commentsError },
 		] = await Promise.all([
 			withViewer ? supabase.auth.getUser() : Promise.resolve({ data: { user: null } }),
-			supabase
-				.from("items")
-				.select(`
-					*,
-					cited_recipe_ids,
-					author:profiles!user_id(public_id, display_name, avatar_url, username, entity_type)
-				`)
-				.eq("id", itemId)
-				.single(),
+			itemQuery.single(),
 			supabase.from("likes").select("user_id", { count: "exact", head: true }).eq("item_id", itemId),
 			supabase.from("ingredients").select("*").eq("item_id", itemId).order("order_index"),
 			supabase.from("instructions").select("*").eq("item_id", itemId).order("step_number"),

@@ -1,7 +1,7 @@
 import { Metadata } from 'next'
 import { createSupabasePublicClient } from '@/shared/infra/supabase-public'
 import { notFound } from 'next/navigation'
-import { fetchItemDetail, ItemNotFoundError } from '@/features/feed/data/item-detail'
+import { loadPublicItemDetail } from '@/features/feed/data/public-item-detail'
 import { fetchItemPoll } from '@/features/recipe/domain/item-poll'
 import PostDetailClient from './PostDetailClient'
 import PostSchema from '@/components/ai-search-optimization/PostSchema'
@@ -21,27 +21,9 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     robots: { index: false, follow: true },
   }
   try {
-    const supabase = createSupabasePublicClient()
-    
-    const { data: post, error } = await supabase
-      .from('items')
-      .select(`
-        title, 
-        description, 
-        content,
-        image_urls, 
-        thumbnail_index,
-        created_at,
-        tags,
-        cited_recipe_ids,
-        profiles!user_id(display_name, username)
-      `)
-      .eq('id', params.id)
-      .eq('item_type', 'post')
-      .eq('is_public', true)
-      .single()
+    const post = await loadPublicItemDetail(params.id)
 
-    if (error || !post) {
+    if (!post || post.item_type !== "post") {
       return { 
         title: '레시피드 - Spoonie',
         description: '요리와 관련된 이야기를 공유하는 Spoonie입니다.',
@@ -49,7 +31,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       }
     }
 
-    const profileData = Array.isArray(post.profiles) ? post.profiles[0] : post.profiles
+    const profileData = post.author
     const indexable = isSearchIndexableRecipeed(post)
     const authorName = profileData?.display_name || profileData?.username || '사용자'
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://spoonie.kr'
@@ -144,26 +126,16 @@ export async function generateStaticParams() {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// 공개 데이터만 조회한다. 비공개 글이나 없는 글이면 null → 브라우저가 로그인 세션으로 다시 조회한다 (작성자는 자기 비공개 글을 본다)
-async function loadInitialItem(itemId: string) {
-  try {
-    return await fetchItemDetail(createSupabasePublicClient(), itemId, { withViewer: false })
-  } catch (error) {
-    if (!(error instanceof ItemNotFoundError)) console.error("Initial item load error:", error)
-    return null
-  }
-}
-
 export default async function PostDetailPage(props: Props) {
   const params = await props.params;
   if (!UUID.test(params.id)) notFound()
-  const initialItem = await loadInitialItem(params.id)
-  const initialPoll = initialItem?.is_public
+  const initialItem = await loadPublicItemDetail(params.id)
+  const initialPoll = initialItem?.item_type === "post"
     ? await fetchItemPoll(createSupabasePublicClient(), params.id).catch(() => null)
     : null
   // JSON-LD comments must reflect real visible public replies, not the count-only
   // detail payload. Only fetch for posts with replies; cap markup size at 50.
-  const schemaComments = initialItem?.is_public && (initialItem.comments_count ?? 0) > 0
+  const schemaComments = initialItem?.item_type === "post" && (initialItem.comments_count ?? 0) > 0
     ? await createSupabasePublicClient()
         .from('comments')
         .select('content, created_at, user:profiles!user_id(display_name, username, public_id)')
@@ -186,7 +158,7 @@ export default async function PostDetailPage(props: Props) {
   return (
     <>
       <BreadcrumbSchema items={breadcrumbs} />
-      {initialItem && <PostSchema item={initialItem} baseUrl={baseUrl} comments={publicComments} />}
+      {initialItem?.item_type === "post" && <PostSchema item={initialItem} baseUrl={baseUrl} comments={publicComments} />}
       <PostDetailClient params={params} initialItem={initialItem} initialPoll={initialPoll} />
     </>
   )
