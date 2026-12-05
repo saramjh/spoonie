@@ -110,6 +110,17 @@ describe("verified anonymous public topic HTML cache", () => {
     expect(await publicTopicFingerprint(Array.from({length:13},(_,i)=>({id:i})))).toBeNull()
     expect(await publicTopicFingerprint([{content:"a".repeat(140000)}])).toBeNull()
   })
+  it("reports bounded preview-only cache diagnostics, preserving the response", async () => {
+    const req = new Request(url.replace("spoonie.kr", "deploy-preview-64--spoonie-web.netlify.app"))
+    const c = context(await html(rows, {"cache-control":"s-maxage=600, stale-while-revalidate=60"}))
+    const result = await edge(req,c)
+    expect(result?.headers.get("x-spoonie-topic-probe")).toBe("miss:stored")
+    expect(result?.headers.get("cache-control")).toContain("s-maxage=600")
+    const bypass = await edge(new Request(req.url,{headers:{RSC:"1"}}), context(await html()))
+    expect(bypass?.headers.get("x-spoonie-topic-probe")).toBe("request-ineligible")
+    const rejected = await edge(new Request(req.url.replace("64","65")), context(await html(rows,{"cache-control":"private,no-store"})))
+    expect(rejected?.headers.get("x-spoonie-topic-probe")).toBe("miss:private")
+  })
   it("declares the guard without automatic CDN caching", () => {
     const config=readFileSync("netlify.toml","utf8")
     const block=config.split("[[edge_functions]]").find(x=>x.includes('function = "public-topic-html-cache"'))!

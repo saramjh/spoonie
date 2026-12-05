@@ -65,25 +65,43 @@ async function currentFingerprint(tag) {
   return publicTopicFingerprint(rows);
 }
 
-function eligibleHtml(response) {
+function ineligibleReason(response) {
   const h = response.headers;
-  return response.status === 200 && (h.get("content-type") || "").startsWith("text/html")
-    && /\bpublic\b/i.test(h.get("cache-control") || "")
-    && !/\b(private|no-store)\b/i.test(h.get("cache-control") || "")
-    && !h.has("set-cookie") && !h.has("x-middleware-set-cookie")
-    && (!h.has("content-encoding") || h.get("content-encoding") === "identity")
-    && (h.get("vary") || "").split(",").every(v => !v.trim() || /^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|accept-encoding)$/i.test(v.trim()));
+  if (response.status !== 200) return "status";
+  if (!(h.get("content-type") || "").startsWith("text/html")) return "type";
+  const cc = h.get("cache-control") || "";
+  if (/\b(private|no-store|no-cache)\b/i.test(cc)) return "private";
+  if (!/\bpublic\b/i.test(cc) && !/\bs-maxage=\d+/i.test(cc)) return "not-public";
+  if (h.has("set-cookie") || h.has("x-middleware-set-cookie")) return "cookie";
+  if (h.has("content-encoding") && h.get("content-encoding") !== "identity") return "encoding";
+  if (!(h.get("vary") || "").split(",").every(v => !v.trim() || /^(rsc|next-router-state-tree|next-router-prefetch|next-router-segment-prefetch|accept-encoding)$/i.test(v.trim()))) return "vary";
+  return null;
+}
+
+// Only provider Deploy Previews expose diagnostic reason codes; no credentials,
+// raw headers, content or internal exceptions are included.
+function previewDiagnostic(request, response, reason) {
+  if (!/^deploy-preview-\d+--spoonie-web\.netlify\.app$/.test(new URL(request.url).hostname)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("x-spoonie-topic-probe", reason);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 export default async function publicTopicHtmlCache(request, context) {
   const tag = canonicalTag(request);
-  if (!tag || !globalThis.caches) return;
+  const preview = /^deploy-preview-\d+--spoonie-web\.netlify\.app$/.test(new URL(request.url).hostname);
+  if (!tag || !globalThis.caches) {
+    if (preview) return previewDiagnostic(request, await context.next(), tag ? "cache-unavailable" : "request-ineligible");
+    return;
+  }
   const cacheKey = new Request(new URL("/__spoonie-topic-document-v1/" + encodeURIComponent(tag), request.url));
   let cache;
+  let lookupState = "miss";
   try {
     cache = await globalThis.caches.open(CACHE_NAME);
     const saved = await cache.match(cacheKey);
     if (saved) {
+      lookupState = "fingerprint-mismatch";
       const fingerprint = saved.headers.get(INTERNAL_FINGERPRINT);
       if (fingerprint && /^[a-f0-9]{64}$/.test(fingerprint) && fingerprint === await currentFingerprint(tag)) {
         const headers = new Headers(saved.headers);
@@ -98,27 +116,40 @@ export default async function publicTopicHtmlCache(request, context) {
       void saved.body?.cancel().catch(() => {});
     }
   } catch {
+    lookupState = "lookup-error";
     // Fall through to existing Next behavior, never return an unverified copy.
   }
   const origin = await context.next();
-  if (!cache || !eligibleHtml(origin)) return origin;
+  const reason = ineligibleReason(origin);
+  if (!cache || reason) return previewDiagnostic(request, origin, lookupState + ":" + (reason || "cache-open-error"));
   try {
     const copy = origin.clone();
     const html = await boundedText(copy, MAX_HTML_BYTES);
-    if (!html) return origin;
+    if (!html) return previewDiagnostic(request, origin, lookupState + ":body-limit");
     const headEnd = html.indexOf("</head>");
-    if (headEnd < 0) return origin;
+    if (headEnd < 0) return previewDiagnostic(request, origin, lookupState + ":no-head");
     const marker = new RegExp('<meta name="' + TOPIC_CACHE_MARKER + '" content="([a-f0-9]{64})"\\s*/?>', "g");
     const matches = [...html.slice(0, headEnd).matchAll(marker)];
-    if (matches.length !== 1) return origin;
+    if (matches.length !== 1) return previewDiagnostic(request, origin, lookupState + ":marker");
     const headers = new Headers(origin.headers);
     for (const name of ["age", "cache-status", "content-length", "netlify-cdn-cache-control", "cdn-cache-control", "netlify-vary"]) headers.delete(name);
     headers.set("cache-control", "public, max-age=" + TTL);
     headers.set(INTERNAL_FINGERPRINT, matches[0][1]);
-    const write = cache.put(cacheKey, new Response(html, { status: 200, headers })).catch(() => {});
-    if (context.waitUntil) context.waitUntil(write); else await write;
+    const write = cache.put(cacheKey, new Response(html, { status: 200, headers }));
+    if (preview) {
+      try {
+        await write;
+        const check = await cache.match(cacheKey);
+        const stored = check?.headers.get(INTERNAL_FINGERPRINT) === matches[0][1];
+        void check?.body?.cancel().catch(() => {});
+        return previewDiagnostic(request, origin, lookupState + (stored ? ":stored" : ":store-missing"));
+      } catch {
+        return previewDiagnostic(request, origin, lookupState + ":store-error");
+      }
+    }
+    if (context.waitUntil) context.waitUntil(write.catch(() => {})); else await write;
   } catch {
-    // Preserve the original response if the provider cache is unavailable.
+    return previewDiagnostic(request, origin, lookupState + ":response-error");
   }
   return origin;
 }
