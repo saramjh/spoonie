@@ -1,7 +1,9 @@
 "use client"
 
 import { useCallback, useMemo } from "react"
-import useSWRInfinite from "swr/infinite"
+import useSWRInfinite, { unstable_serialize } from "swr/infinite"
+import { useSWRConfig } from "swr"
+import { recentHomeReturn } from "@/shared/lib/home-scroll"
 import type { Item } from "@/types/item"
 import type { ServerFeedData } from "@/features/feed/data/server-data"
 import { fetchHomeFeedPage } from "@/features/feed/data/home-feed-repository"
@@ -22,11 +24,18 @@ export function usePosts(initialData?: ServerFeedData | null) {
   const user = useSessionStore((state) => state.session)
   const loadingUser = useSessionStore((state) => state.isInitialLoad)
 
+  const { cache } = useSWRConfig()
+  const key = (pageIndex: number, previousPageData: Item[] | null) =>
+    loadingUser ? null : getKey(pageIndex, previousPageData, user?.id ?? null)
+  const cached = loadingUser ? undefined : cache.get(unstable_serialize(key))?.data
+  const reuse = !loadingUser && Array.isArray(cached) && recentHomeReturn(user?.id ?? "guest")
+
   const { data, error, size, setSize, mutate, isValidating } = useSWRInfinite(
-    (pageIndex, previousPageData) => loadingUser ? null : getKey(pageIndex, previousPageData, user?.id ?? null),
+    key,
     fetcher,
     {
       revalidateFirstPage: false,
+      revalidateIfStale: !reuse,
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       dedupingInterval: 5000,

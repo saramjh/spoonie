@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, ReactNode } from "react"
 import { revalidateStartingWith } from "@/shared/infra/swr-cache"
 import { usePathname } from "next/navigation"
+import { NAVIGATION_START_EVENT } from "@/shared/lib/navigation"
+import { beginHomeReturn, saveHomeReturn } from "@/shared/lib/home-scroll"
 import { rememberPath } from "@/shared/lib/surface"
 import AppWrapper from "./AppWrapper"
 import SplashScreen from "./SplashScreen"
@@ -183,15 +185,28 @@ export default function ClientLayoutWrapper({ children }: ClientLayoutWrapperPro
     return () => data.subscription.unsubscribe()
   }, [setSession, setProfile, initializeFollowState])
 
-  // 뒤로 가기로 홈에 돌아오면 피드를 다시 받는다 (이 앱의 유일한 뒤로 가기 처리기).
-  // 도착한 주소는 window.location으로 읽는다 (pathname은 떠나는 화면의 값이다)
+  // Returning to the same home history entry reuses its viewer-scoped SWR
+  // pages. Old or unmatched returns retain the existing refresh behavior.
   useEffect(() => {
-    const handlePopState = () => {
-      if (window.location.pathname !== "/") return
-      void revalidateStartingWith(["items|"])
+    const viewer = () => {
+      const state = useSessionStore.getState()
+      return state.isInitialLoad ? null : state.session?.id ?? "guest"
     }
+    const handleStart = (event: Event) => {
+      const href = (event as CustomEvent<{ href: string }>).detail?.href
+      if (!href || new URL(href, window.location.href).pathname === window.location.pathname) return
+      saveHomeReturn(viewer())
+    }
+    const handlePopState = () => {
+      const recent = beginHomeReturn(viewer())
+      if (window.location.pathname === "/" && !recent) void revalidateStartingWith(["items|"])
+    }
+    window.addEventListener(NAVIGATION_START_EVENT, handleStart)
     window.addEventListener("popstate", handlePopState)
-    return () => window.removeEventListener("popstate", handlePopState)
+    return () => {
+      window.removeEventListener(NAVIGATION_START_EVENT, handleStart)
+      window.removeEventListener("popstate", handlePopState)
+    }
   }, [])
 
   return (

@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useCallback, useEffect, useState } from "react"
+import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { usePosts } from "@/features/feed/hooks/usePosts"
 import PostCard from "./PostCard"
 import { feedPeriod } from "@/features/feed/domain/feed-period"
@@ -15,7 +15,7 @@ import { useSessionStore } from "@/store/sessionStore"
 import type { ServerFeedData } from "@/features/feed/data/server-data"
 import { usePageVisibility } from "@/hooks/usePageVisibility"
 import { shouldSignalNewFeedItem } from "@/features/feed/domain/feed-realtime"
-import { scrollHomeToTop } from "@/shared/lib/home-scroll"
+import { scrollHomeToTop, takeHomeReturn, restoreHomePosition } from "@/shared/lib/home-scroll"
 import { shouldRequestNextFeedPage } from "@/features/feed/domain/feed-pagination"
 
 interface SeamlessItemListProps {
@@ -133,6 +133,36 @@ export default function SeamlessItemList({ initialData }: SeamlessItemListProps)
   // 사용자 상태. 가입은 스크롤 도중이 아니라 좋아요·기록처럼 행동하는 순간에만 권한다 (PRODUCT.md 비회원 정책)
   // 공통 레이아웃의 로그인 이벤트를 그대로 받는다. 홈에서 중복 인증 조회를 하지 않는다.
   const currentUser = useSessionStore((state) => state.session)
+  const loadingUser = useSessionStore((state) => state.isInitialLoad)
+
+  useLayoutEffect(() => {
+    if (loadingUser) return
+    const target = takeHomeReturn(currentUser?.id ?? "guest")
+    if (!target) return
+    let frame = 0
+    const stop = () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("wheel", stop)
+      window.removeEventListener("touchstart", stop)
+      window.removeEventListener("keydown", stop)
+      window.removeEventListener("pointerdown", stop)
+    }
+    const deadline = performance.now() + 1200
+    // Run after Next's native history restoration as well as before paint.
+    // Wait briefly for cached paginated cards if the route initially suspends.
+    const restore = () => {
+      const done = restoreHomePosition(target)
+      if (done || performance.now() > deadline) stop()
+      else frame = requestAnimationFrame(restore)
+    }
+    restoreHomePosition(target)
+    frame = requestAnimationFrame(restore)
+    window.addEventListener("wheel", stop, { passive: true })
+    window.addEventListener("touchstart", stop, { passive: true })
+    window.addEventListener("keydown", stop)
+    window.addEventListener("pointerdown", stop)
+    return stop
+  }, [loadingUser, currentUser?.id])
 
   const handleShowNewItems = useCallback(async () => {
     if (isRefreshingLatest) return
@@ -226,7 +256,7 @@ export default function SeamlessItemList({ initialData }: SeamlessItemListProps)
           const showPeriod = index === 0 || feedPeriod(feedItems[index - 1].created_at, now) !== period
           
           return (
-            <div key={item.id || item.item_id}>
+            <div key={item.id || item.item_id} data-home-feed-item={item.id || item.item_id}>
               {showPeriod && <h2 className={`px-1 pb-2 text-meta font-semibold text-ink-soft ${index === 0 ? "" : "pt-3"}`}>{period}</h2>}
               <PostCard 
                 item={item} 
