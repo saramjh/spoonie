@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'scripts/qa/navigation-feedback.browser.cjs'
+      - 'scripts/qa/home-feed-return.browser.cjs'
       - 'scripts/qa/search-pwa.browser.cjs'
       - 'scripts/qa/no-idle-rsc-prefetch.browser.cjs'
       - 'package.json'
@@ -71,6 +72,8 @@ jobs:
           SPOONIE_QA_URL: ${{ steps.preview.outputs.url }}
         run: |
           npm run test:navigation
+          node scripts/qa/home-feed-return.browser.cjs
+          SPOONIE_QA_MANUAL_SCROLL=1 SPOONIE_QA_APP_BACK=1 node scripts/qa/home-feed-return.browser.cjs
           npm run test:search-pwa
           npm run test:idle-prefetch
           # GitHub cloud egress can be served Wikimedia HTML/rate-limit pages,
